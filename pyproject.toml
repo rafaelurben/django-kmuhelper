@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "django-kmuhelper"
 description = "Ein Helfer für schweizer KMU"
-version = "1.8.9"
+version = "1.8.10"
 readme = "README.md"
 authors = [{ name = "Rafael Urben", email = "github@rafaelurben.ch" }]
 maintainers = [{ name = "Rafael Urben", email = "github@rafaelurben.ch" }]
