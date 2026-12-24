@@ -1,7 +1,7 @@
 import kmuhelper.modules.config as config
 from django.conf import settings
 from django.contrib.auth.decorators import login_required, permission_required
-from django.shortcuts import render, redirect
+from django.shortcuts import render, redirect, resolve_url
 from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.template.loader import get_template
 from django.urls import NoReverseMatch, reverse_lazy, reverse
@@ -81,7 +81,7 @@ def manifest(request):
 
 def login(request):
     search = request.GET.urlencode()
-    url = settings.LOGIN_URL or reverse("admin:login")
+    url = resolve_url(settings.LOGIN_URL or "admin:login")
     return redirect(url + ("?" + search if search else ""))
 
 
