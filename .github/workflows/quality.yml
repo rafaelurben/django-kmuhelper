@@ -127,10 +127,10 @@ jobs:
           name: coverage-report
           path: .
 
-      - name: Read version from file
+      - name: Read version from pyproject.toml
         id: version
         run: |
-          echo "VERSION=$(cat _version.txt | tr -d '\r\n')" >> $GITHUB_OUTPUT
+          echo "VERSION=$(grep '^version = ' pyproject.toml | cut -d '"' -f2)" >> $GITHUB_OUTPUT
 
       - name: SonarQube Scan
         uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0

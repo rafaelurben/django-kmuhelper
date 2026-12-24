@@ -2,10 +2,9 @@ name: Build and upload Python Package to TestPyPi
 
 on:
   push:
-    branches:
-      - main
-    paths:
-      - '_version.txt'
+    tags:
+      - 'v*.*.*'
+      - 'v*.*.*-*'
 
 jobs:
   build:
