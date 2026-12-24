@@ -360,6 +360,7 @@ wheels = [
 
 [[package]]
 name = "django-kmuhelper"
+version = "1.8.9"
 source = { editable = "." }
 dependencies = [
     { name = "defusedxml" },
