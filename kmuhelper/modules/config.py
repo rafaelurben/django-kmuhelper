@@ -24,6 +24,7 @@ MODULES = {
             "Supply",
             "Note",
             "Product",
+            "StockLogEntry",
             "ProductCategory",
             "PaymentReceiver",
             "PaymentImport",

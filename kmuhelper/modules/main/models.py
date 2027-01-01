@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from random import randint
 
 import requests
+from django.conf import settings as django_settings
 from django.contrib import admin
 from django.core.validators import RegexValidator, MinValueValidator, MaxValueValidator
 from django.db import models, transaction
@@ -563,10 +564,11 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
         for field in constants.ADDR_SHIPPING_FIELDS + constants.ADDR_BILLING_FIELDS:
             setattr(self, field, getattr(self.customer, field))
 
-    def second_save(self, **kwargs):
+    def second_save(self, user=None, **kwargs):
         "This HAS to be called after all related models have been saved."
 
         previous_is_removed = self.is_removed_from_stock
+        log_user = user if (user and user.is_authenticated) else None
         try:
             with transaction.atomic():
                 self.cached_sum = self.calc_total()
@@ -586,9 +588,22 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
                         for product_id in sorted(quantities_by_product):
                             quantity = quantities_by_product[product_id]
                             if quantity:
-                                Product.objects.filter(pk=product_id, infinite_stock=False).update(
-                                    stock_current=models.F("stock_current") - quantity
-                                )
+                                updated_product = Product.objects.filter(
+                                    pk=product_id, infinite_stock=False
+                                ).update(stock_current=models.F("stock_current") - quantity)
+                                if updated_product:
+                                    stock_after = Product.objects.values_list(
+                                        "stock_current", flat=True
+                                    ).get(pk=product_id)
+                                    StockLogEntry.objects.create(
+                                        product_id=product_id,
+                                        stock_before=stock_after + quantity,
+                                        stock_after=stock_after,
+                                        delta=-quantity,
+                                        reason=StockLogEntry.Reason.ORDER,
+                                        order=self,
+                                        user=log_user,
+                                    )
 
                 super().save(**kwargs)
         except Exception:
@@ -1381,10 +1396,11 @@ class Supply(CustomModel):
             "quantity__sum"
         ]
 
-    def add_to_stock(self):
+    def add_to_stock(self, user=None):
         if self.is_added_to_stock:
             return False
 
+        log_user = user if (user and user.is_authenticated) else None
         with transaction.atomic():
             updated = Supply.objects.filter(pk=self.pk, is_added_to_stock=False).update(
                 is_added_to_stock=True
@@ -1403,9 +1419,22 @@ class Supply(CustomModel):
             for product_id in sorted(quantities_by_product):
                 quantity = quantities_by_product[product_id]
                 if quantity:
-                    Product.objects.filter(pk=product_id, infinite_stock=False).update(
-                        stock_current=models.F("stock_current") + quantity
-                    )
+                    updated_product = Product.objects.filter(
+                        pk=product_id, infinite_stock=False
+                    ).update(stock_current=models.F("stock_current") + quantity)
+                    if updated_product:
+                        stock_after = Product.objects.values_list("stock_current", flat=True).get(
+                            pk=product_id
+                        )
+                        StockLogEntry.objects.create(
+                            product_id=product_id,
+                            stock_before=stock_after - quantity,
+                            stock_after=stock_after,
+                            delta=quantity,
+                            reason=StockLogEntry.Reason.SUPPLY,
+                            supply=self,
+                            user=log_user,
+                        )
 
         self.is_added_to_stock = True
         return True
@@ -1718,6 +1747,95 @@ class Product(CustomModel, WooCommerceModelMixin):
     objects = models.Manager()
 
     ADMIN_ICON = "fa-solid fa-cubes"
+
+
+class StockLogEntry(CustomModel):
+    """Model representing a logged change to a product's stock_current."""
+
+    class Reason(models.TextChoices):
+        ORDER = "order", _("Bestellung ausgelagert")
+        SUPPLY = "supply", _("Lieferung eingelagert")
+        MANUAL = "manual", _("Manuelle Änderung")
+        RESET = "reset", _("Lagerbestand zurückgesetzt")
+        WOOCOMMERCE = "woocommerce", _("WooCommerce-Import")
+        OTHER = "other", _("Sonstiges")
+
+    created_at = models.DateTimeField(
+        verbose_name=_("Zeitpunkt"),
+        auto_now_add=True,
+        db_index=True,
+    )
+    product = models.ForeignKey(
+        to="Product",
+        verbose_name=_("Produkt"),
+        on_delete=models.CASCADE,
+        related_name="stock_logs",
+    )
+    stock_before = models.IntegerField(
+        verbose_name=_("Bestand vorher"),
+    )
+    stock_after = models.IntegerField(
+        verbose_name=_("Bestand nachher"),
+    )
+    delta = models.IntegerField(
+        verbose_name=_("Änderung"),
+    )
+    reason = models.CharField(
+        verbose_name=_("Grund"),
+        max_length=20,
+        choices=Reason.choices,
+        default=Reason.OTHER,
+    )
+    order = models.ForeignKey(
+        to="Order",
+        verbose_name=_("Bestellung"),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="stock_logs",
+    )
+    supply = models.ForeignKey(
+        to="Supply",
+        verbose_name=_("Lieferung"),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="stock_logs",
+    )
+    user = models.ForeignKey(
+        to=django_settings.AUTH_USER_MODEL,
+        verbose_name=_("Benutzer"),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    note = models.CharField(
+        verbose_name=_("Bemerkung"),
+        max_length=255,
+        blank=True,
+        default="",
+    )
+
+    @admin.display(description=_("Lagerlog-Eintrag"))
+    def __str__(self):
+        sign = "+" if self.delta > 0 else ""
+        return (
+            f"[{self.pk}] {self.product}: {self.stock_before} -> {self.stock_after} "
+            f"({sign}{self.delta})"
+        )
+
+    class Meta:
+        verbose_name = _("Lagerlog-Eintrag")
+        verbose_name_plural = _("Lagerlog")
+        ordering = ["-created_at", "-pk"]
+        indexes = [
+            models.Index(fields=["product", "-created_at"]),
+        ]
+
+    objects = models.Manager()
+
+    ADMIN_ICON = "fa-solid fa-boxes-stacked"
 
 
 class ProductCategory(CustomModel, WooCommerceModelMixin):

@@ -26,6 +26,7 @@ from kmuhelper.modules.main.models import (
     PaymentReceiver,
     Product,
     ProductCategory,
+    StockLogEntry,
     Supplier,
     Supply,
 )
@@ -152,6 +153,28 @@ class AdminURLTests(TestCase):
         obj = Product.objects.create()
         self._test_model_admins("product", obj.pk)
         self._test_model_admins("app_stock", obj.pk)
+
+    def test_model_admin_stock_log_entry(self):
+        product = Product.objects.create(article_number="ART-1", name="Test Product")
+        obj = StockLogEntry.objects.create(
+            product=product,
+            stock_before=0,
+            stock_after=5,
+            delta=5,
+            reason=StockLogEntry.Reason.MANUAL,
+            user=self.user,
+        )
+        self._test_model_admins(
+            "stocklogentry",
+            obj.pk,
+            check_add=False,
+            check_change=False,
+            check_delete=False,
+            check_history=False,
+        )
+        self._require_successful_get(
+            f"/admin/kmuhelper/stocklogentry/?product__id__exact={product.pk}"
+        )
 
     def test_model_admin_product_category(self):
         obj = ProductCategory.objects.create()

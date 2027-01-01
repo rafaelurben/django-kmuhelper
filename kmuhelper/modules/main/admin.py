@@ -28,6 +28,7 @@ from kmuhelper.modules.main.models import (
     Note,
     Product,
     PaymentReceiver,
+    StockLogEntry,
 )
 from kmuhelper.modules.main.utils import StockUtils
 from kmuhelper.modules.pdfgeneration.order import views as pdf_order_views
@@ -488,7 +489,7 @@ class OrderAdmin(CustomModelAdmin):
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
 
-        form.instance.second_save()
+        form.instance.second_save(user=request.user)
 
     # Views
 
@@ -841,7 +842,7 @@ class SupplyAdmin(CustomModelAdmin):
         successcount = 0
         errorcount = 0
         for supply in queryset.all():
-            if supply.add_to_stock():
+            if supply.add_to_stock(user=request.user):
                 successcount += 1
             else:
                 errorcount += 1
@@ -1191,13 +1192,24 @@ class ProductAdmin(CustomModelAdmin):
 
     @admin.action(description=_("Lagerbestand zurücksetzen"), permissions=["change"])
     def reset_stock(self, request, queryset):
+        user = request.user if request.user.is_authenticated else None
         with transaction.atomic():
             products = list(
                 queryset.filter(infinite_stock=False).select_for_update().order_by("pk")
             )
             for product in products:
-                product.stock_current = 0
-                product.save(update_fields=["stock_current"])
+                stock_before = product.stock_current
+                if stock_before != 0:
+                    product.stock_current = 0
+                    product.save(update_fields=["stock_current"])
+                    StockLogEntry.objects.create(
+                        product=product,
+                        stock_before=stock_before,
+                        stock_after=0,
+                        delta=-stock_before,
+                        reason=StockLogEntry.Reason.RESET,
+                        user=user,
+                    )
         count = len(products)
         messages.success(
             request,
@@ -1261,7 +1273,28 @@ class ProductAdmin(CustomModelAdmin):
     # Save
 
     def save_model(self, request, obj, form, change):
-        super().save_model(request, obj, form, change)
+        user = request.user if request.user.is_authenticated else None
+        with transaction.atomic():
+            if change:
+                stock_before = (
+                    Product.objects.select_for_update()
+                    .values_list("stock_current", flat=True)
+                    .get(pk=obj.pk)
+                )
+            else:
+                stock_before = 0
+
+            super().save_model(request, obj, form, change)
+
+            if not obj.infinite_stock and obj.stock_current != stock_before:
+                StockLogEntry.objects.create(
+                    product=obj,
+                    stock_before=stock_before,
+                    stock_after=obj.stock_current,
+                    delta=obj.stock_current - stock_before,
+                    reason=StockLogEntry.Reason.MANUAL,
+                    user=user,
+                )
 
         # stock warnings
         if obj:
@@ -1441,6 +1474,106 @@ class PaymentReceiverAdmin(CustomModelAdmin):
             )
 
 
+@admin.register(StockLogEntry)
+class StockLogEntryAdmin(CustomModelAdmin):
+    list_display = [
+        "created_at",
+        "product_display",
+        "stock_before",
+        "delta_display",
+        "stock_after",
+        "reason",
+        "source_display",
+        "user_display",
+    ]
+    list_display_links = None
+    list_filter = [
+        "reason",
+        "created_at",
+        ("product", admin.RelatedOnlyFieldListFilter),
+        "user",
+    ]
+    list_select_related = ["product", "order", "supply", "user"]
+    search_fields = [
+        "product__article_number",
+        "product__name",
+        "order__id",
+        "supply__name",
+        "note",
+    ]
+    ordering = ["-created_at", "-pk"]
+    date_hierarchy = "created_at"
+
+    @admin.display(description=_("Produkt"), ordering="product")
+    def product_display(self, obj):
+        product_url = reverse("admin:kmuhelper_product_change", args=(obj.product_id,))
+        filter_url = (
+            reverse("admin:kmuhelper_stocklogentry_changelist")
+            + f"?product__id__exact={obj.product_id}"
+        )
+        return format_html(
+            '<a href="{}">{}</a> <a href="{}" title="{}"><i class="fa-solid fa-filter"></i></a>',
+            product_url,
+            str(obj.product),
+            filter_url,
+            _("Nach diesem Produkt filtern"),
+        )
+
+    @admin.display(description=_("Änderung"), ordering="delta")
+    def delta_display(self, obj):
+        if obj.delta > 0:
+            return format_html(
+                '<span style="color: green; font-weight: bold;">+{}</span>', obj.delta
+            )
+        if obj.delta < 0:
+            return format_html('<span style="color: red; font-weight: bold;">{}</span>', obj.delta)
+        return "0"
+
+    @admin.display(description=_("Quelle"))
+    def source_display(self, obj):
+        if obj.order_id:
+            url = reverse("admin:kmuhelper_order_change", args=(obj.order_id,))
+            return format_html('<a href="{}">{} #{}</a>', url, _("Bestellung"), obj.order_id)
+        if obj.supply_id:
+            url = reverse("admin:kmuhelper_supply_change", args=(obj.supply_id,))
+            return format_html('<a href="{}">{} #{}</a>', url, _("Lieferung"), obj.supply_id)
+        if obj.note:
+            return obj.note
+        return "-"
+
+    @admin.display(description=_("Benutzer"), ordering="user")
+    def user_display(self, obj):
+        if not obj.user_id:
+            return "-"
+        return format_html(
+            '<a href="{}">{}</a>',
+            reverse("admin:auth_user_change", args=(obj.user_id,)),
+            str(obj.user),
+        )
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        product_id = request.GET.get("product__id__exact")
+        if product_id:
+            try:
+                extra_context["filtered_product"] = Product.objects.get(pk=int(product_id))
+            except (Product.DoesNotExist, ValueError, TypeError):
+                pass
+        return super().changelist_view(request, extra_context=extra_context)
+
+    # Permissions
+
+    NO_ADD = True
+    NO_CHANGE = True
+    NO_DELETE = True
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm("kmuhelper.view_product")
+
+    def has_module_permission(self, request):
+        return request.user.has_perm("kmuhelper.view_product")
+
+
 modeladmins = [
     (ContactPerson, ContactPersonAdmin),
     (Order, OrderAdmin),
@@ -1451,5 +1584,6 @@ modeladmins = [
     (Supply, SupplyAdmin),
     (Note, NoteAdmin),
     (Product, ProductAdmin),
+    (StockLogEntry, StockLogEntryAdmin),
     (PaymentReceiver, PaymentReceiverAdmin),
 ]
