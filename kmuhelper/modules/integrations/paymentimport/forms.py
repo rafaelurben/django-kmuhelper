@@ -1,17 +1,21 @@
-from defusedxml.ElementTree import parse as parse_xml, ParseError
-
 from rich import print
 
 from django import forms
 from django.contrib import messages
 from django.core.validators import FileExtensionValidator
+from django.db import transaction
 from django.shortcuts import redirect, reverse
-
 from django.utils.translation import gettext_lazy, gettext
 
 from kmuhelper.modules.integrations.paymentimport.models import (
     PaymentImport,
     PaymentImportEntry,
+)
+from kmuhelper.modules.integrations.paymentimport.parser import (
+    CamtParseError,
+    ParsedCamtStatement,
+    UnsupportedCamtFormatError,
+    parse_camt_file,
 )
 
 _ = gettext_lazy
@@ -25,7 +29,7 @@ def log(string, *args):
 
 
 class CamtUploadForm(forms.Form):
-    """Form for uploading and processing camt.054.001.02 files"""
+    """Form for uploading and processing camt.053.001.04 and camt.053.001.08 files"""
 
     # Fieldsets
 
@@ -36,7 +40,7 @@ class CamtUploadForm(forms.Form):
     file = forms.FileField(
         label=_("XML-Datei"),
         help_text=_(
-            "Die Datei muss nach dem camt.053.001.04 Standard aufgebaut sein und Detailinformationen enthalten."
+            "Die Datei muss nach dem camt.053.001.04 oder camt.053.001.08 Standard aufgebaut sein und Detailinformationen enthalten."
         ),
         validators=[FileExtensionValidator(["xml"])],
     )
@@ -46,91 +50,70 @@ class CamtUploadForm(forms.Form):
 
         if file:
             try:
-                tree = parse_xml(file)
-                root = tree.getroot()
-                msg = root.find("{*}BkToCstmrStmt")
-
-                if "camt.053.001.04" not in str(root.tag) or msg is None:
-                    raise forms.ValidationError(
-                        gettext("Die Datei liegt nicht im korrekten Format vor!")
-                    )
-
-                self.cleaned_data["camt.053.001.04"] = msg
-            except ParseError as error:
+                self.cleaned_data["camt_data"] = parse_camt_file(file)
+            except UnsupportedCamtFormatError as error:
+                raise forms.ValidationError(
+                    gettext("Die Datei liegt nicht im korrekten Format vor!")
+                ) from error
+            except CamtParseError as error:
                 raise forms.ValidationError(
                     gettext("Die Datei kann nicht verarbeitet werden! Fehler: %s") % error
-                )
+                ) from error
 
         return file
 
     def create_payment_import_and_redirect(self, request):
-        msg = self.cleaned_data.get("camt.053.001.04")
-        try:
-            msgid = msg.find("./{*}GrpHdr/{*}MsgId")
-            msgid = msgid.text if msgid is not None else ""
-
-            if msgid and PaymentImport.objects.filter(data_msgid=msgid).exists():
-                dbentry = PaymentImport.objects.get(data_msgid=msgid)
-                messages.error(
-                    request,
-                    _(
-                        "Eine Datei mit der Nachrichtenid '%s' wurde bereits zu einem früheren Zeitpunkt importiert! Der Import wurde abgebrochen!"
-                    )
-                    % msgid,
-                )
-                return redirect(reverse("admin:kmuhelper_paymentimport_change", args=[dbentry.pk]))
-
-            creationdate = msg.find("./{*}GrpHdr/{*}CreDtTm").text
-            log(f"Start processing - Message id: '{msgid}' - Creation date: '{creationdate}'")
-
-            dbentry = PaymentImport.objects.create(
-                data_msgid=msgid,
-                data_creationdate=creationdate,
-            )
-
-            for entry in msg.findall("./{*}Stmt/{*}Ntry"):
-                description = entry.find("{*}AddtlNtryInf").text
-                iscredit = entry.find("{*}CdtDbtInd").text == "CRDT"
-
-                valuedate = entry.find("./{*}ValDt/{*}Dt")
-                valuedate = valuedate.text if valuedate is not None else None
-
-                log(f"- Entry {iscredit} Description: '{description}' Value: {valuedate}")
-                if iscredit:
-                    if description in ["Sammelbuchung QR-Rechnung mit QR-Referenz"]:
-                        for txdtls in entry.findall("./{*}NtryDtls/{*}TxDtls"):
-                            _amt = txdtls.find("{*}Amt")
-                            amount = _amt.text
-                            currency = _amt.attrib.get("Ccy", "CHF")
-
-                            name = txdtls.find("./{*}RltdPties/{*}Dbtr/{*}Nm")
-                            name = name.text if name is not None else ""
-                            iban = txdtls.find("./{*}RltdPties/{*}DbtrAcct/{*}Id/{*}IBAN")
-                            iban = iban.text if iban is not None else ""
-                            ref = txdtls.find("./{*}RmtInf/{*}Strd/{*}CdtrRefInf/{*}Ref")
-                            ref = ref.text if ref is not None else ""
-                            addref = txdtls.find("./{*}RmtInf/{*}Strd/{*}AddtlRmtInf")
-                            addref = addref.text if addref is not None else ""
-
-                            log(f"- - {amount} {currency} '{name}' '{iban}' {ref} '{addref}'")
-
-                            PaymentImportEntry.objects.create(
-                                parent=dbentry,
-                                name=name,
-                                iban=iban,
-                                ref=ref,
-                                additionalref=addref,
-                                valuedate=valuedate,
-                                amount=float(amount),
-                                currency=currency,
-                            )
-
-            messages.success(request, _("Zahlungsimport wurde erfolgreich importiert!"))
-            return redirect(reverse("admin:kmuhelper_paymentimport_process", args=[dbentry.pk]))
-        except AttributeError as error:
-            log(error)
+        statement: ParsedCamtStatement | None = self.cleaned_data.get("camt_data")
+        if statement is None:
             messages.error(
                 request,
-                _("Bei der Verarbeitung ist ein Fehler aufgetreten: %s") % error,
+                _("Bei der Verarbeitung ist ein Fehler aufgetreten: %s") % "Missing parsed data",
             )
             return redirect(reverse("admin:kmuhelper_paymentimport_upload"))
+
+        if statement.msgid and PaymentImport.objects.filter(data_msgid=statement.msgid).exists():
+            dbentry = PaymentImport.objects.get(data_msgid=statement.msgid)
+            messages.error(
+                request,
+                _(
+                    "Eine Datei mit der Nachrichtenid '%s' wurde bereits zu einem früheren Zeitpunkt importiert! Der Import wurde abgebrochen!"
+                )
+                % statement.msgid,
+            )
+            return redirect(reverse("admin:kmuhelper_paymentimport_change", args=[dbentry.pk]))
+
+        log(
+            f"Start processing ({statement.version}) - "
+            f"Message id: '{statement.msgid}' - Creation date: '{statement.creationdate}'"
+        )
+
+        with transaction.atomic():
+            dbentry = PaymentImport.objects.create(
+                data_msgid=statement.msgid,
+                data_creationdate=statement.creationdate,
+            )
+
+            entry_objects = []
+            for entry in statement.entries:
+                log(
+                    f"- - {entry.amount} {entry.currency} '{entry.name}' '{entry.iban}' "
+                    f"{entry.ref} '{entry.additionalref}'"
+                )
+                entry_objects.append(
+                    PaymentImportEntry(
+                        parent=dbentry,
+                        name=entry.name,
+                        iban=entry.iban,
+                        ref=entry.ref,
+                        additionalref=entry.additionalref,
+                        valuedate=entry.valuedate,
+                        amount=entry.amount,
+                        currency=entry.currency,
+                    )
+                )
+
+            if entry_objects:
+                PaymentImportEntry.objects.bulk_create(entry_objects)
+
+        messages.success(request, _("Zahlungsimport wurde erfolgreich importiert!"))
+        return redirect(reverse("admin:kmuhelper_paymentimport_process", args=[dbentry.pk]))

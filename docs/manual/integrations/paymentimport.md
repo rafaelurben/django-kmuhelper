@@ -4,10 +4,10 @@ permalink: /manual/integrations/paymentimport
 
 # Zahlungsimport
 
-Wenn Ihre Bank ihnen **detaillierte** Zahlungsdaten im XML-Format anbietet (camt.053d), können Sie diese im KMUHelper
-verarbeiten und entsprechende Bestellungen als bezahlt markieren. Dieses Feature konnte bisher nur mit Raiffeisen
-getestet werden und ist bisher spezifisch für Raiffeisen eingestellt. Auf [Anfrage](<{{ site.kontakt_url }}>) füge ich
-gerne andere Banken oder Formate hinzu, sofern diese die nötigen Kriterien erfüllen.
+Wenn Ihre Bank ihnen **detaillierte** Zahlungsdaten im XML-Format anbietet (camt.053d in Version `camt.053.001.04`
+oder `camt.053.001.08` nach Swiss Payment Standards), können Sie diese im KMUHelper verarbeiten und entsprechende
+Bestellungen als bezahlt markieren. Auf [Anfrage](<{{ site.kontakt_url }}>) füge ich gerne weitere Formate hinzu,
+sofern diese die nötigen Kriterien erfüllen.
 
 ## Vorbereitung
 
