@@ -46,10 +46,14 @@
         <td>{{ payment.iban }}</td>
         <td>Kunde:</td>
         <td>
-            <a href="{% url 'admin:kmuhelper_customer_change' object_id=order.customer.pk %}" target="_blank"
-               rel="noopener noreferrer">
-                {{ order.customer }}
-            </a>
+            {% if order.customer %}
+                <a href="{% url 'admin:kmuhelper_customer_change' object_id=order.customer.pk %}" target="_blank"
+                   rel="noopener noreferrer">
+                    {{ order.customer }}
+                </a>
+            {% else %}
+                -
+            {% endif %}
         </td>
     </tr>
     {% if payment.additionalref %}

@@ -9,7 +9,7 @@
             {% include 'admin/kmuhelper/paymentimport/includes/process_table_payment.html' with payment=entry.payment %}
         {% endif %}
 
-        {% if entry.samecustomerorders %}
+        {% if entry.samecustomerorders and entry.order.customer %}
             <details>
                 <summary>
                     Andere unbezahlte Bestellungen von
