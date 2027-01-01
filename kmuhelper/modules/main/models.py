@@ -1,5 +1,6 @@
 import string
 from datetime import datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from random import randint
 
 import requests
@@ -442,6 +443,12 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
         blank=True,
         null=True,
     )
+    paid_amount = models.FloatField(
+        verbose_name=_("Bezahlter Betrag"),
+        default=None,
+        blank=True,
+        null=True,
+    )
 
     payment_purpose = models.CharField(
         verbose_name=_("Zahlungszweck"),
@@ -676,6 +683,44 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
 
     def calc_total(self):
         return runden(self.calc_total_without_vat() + self.calc_total_vat())
+
+    def calc_skonto_info(self) -> tuple[Decimal, bool]:
+        """Calculate effective Skonto percentage and whether paid_amount deviates from conditions.
+
+        Returns (skonto_percent, is_deviating) where skonto_percent is a Decimal rounded to 2
+        decimal places (e.g. Decimal("2.00") for 2% Skonto).
+        """
+        zero = Decimal("0.00")
+        if self.paid_amount is None:
+            return zero, False
+
+        cached = runden(self.cached_sum)
+        paid = runden(self.paid_amount)
+
+        if cached <= 0:
+            return zero, paid != cached
+
+        if paid == cached:
+            return zero, False
+
+        for condition in self.get_payment_conditions_data():
+            if paid == runden(condition["price"]):
+                pct = Decimal(str(condition["percent"])).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                return pct, False
+
+        cached_dec = Decimal(str(self.cached_sum))
+        paid_dec = Decimal(str(self.paid_amount))
+        effective_pct = ((cached_dec - paid_dec) / cached_dec * Decimal("100")).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP
+        )
+        return effective_pct, True
+
+    def calc_skonto_percent(self) -> Decimal:
+        """Return the effective Skonto percentage for this order."""
+        pct, _ = self.calc_skonto_info()
+        return pct
 
     @admin.display(description=_("Rechnungstotal"))
     def display_total_breakdown(self):
@@ -932,6 +977,7 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
         "is_removed_from_stock",
         "is_shipped",
         "is_paid",
+        "paid_amount",
         "payment_method",
         "order_key",
     ]

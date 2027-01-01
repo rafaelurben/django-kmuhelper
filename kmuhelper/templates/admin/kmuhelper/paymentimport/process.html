@@ -172,9 +172,17 @@
 
         $('a.markpaid:not(.success)').click(event => {
             let url = event.target.getAttribute('data-url');
+            let payload = {};
+            if (event.target.dataset.paidOn) {
+                payload.paid_on = event.target.dataset.paidOn;
+            }
+            if (event.target.dataset.paidAmount) {
+                payload.paid_amount = event.target.dataset.paidAmount;
+            }
             event.target.setAttribute('disabled', 'true')
             $.post(
                 url,
+                payload,
                 (data, status) => {
                     console.log("Request success: Data: ", data, "\nStatus: ", status);
                     event.target.classList.add('success');

@@ -34,6 +34,7 @@ dependencies = [
     "rich>=10.15.2",
     "packaging>=21.3",
     "defusedxml>=0.7.1",
+    "xlsxwriter>=3.3.8",
 ]
 
 [project.urls]

@@ -57,12 +57,13 @@ class App_IncomingPaymentsAdmin(App_AdminBase, OrderAdmin):
         "info",
         "status",
         "paid_on",
+        "paid_amount",
         "is_paid",
         "display_cached_sum",
         "display_payment_conditions",
         "linked_note_html",
     ]
-    list_editable = ["paid_on", "is_paid", "status"]
+    list_editable = ["paid_on", "paid_amount", "is_paid", "status"]
     list_filter = ["status", "is_shipped", "payment_method"]
 
     ordering = [

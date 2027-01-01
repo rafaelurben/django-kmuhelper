@@ -2,6 +2,8 @@
 Tests for the order model and corresponding orderitem and orderfee models
 """
 
+from decimal import Decimal
+
 from django.test import TestCase
 
 from kmuhelper.constants import VAT_RATE_DEFAULT
@@ -82,3 +84,46 @@ class OrderTest(TestCase):
         price_calculated = item.calc_subtotal()
 
         self.assertEqual(price_expected, price_calculated)
+
+    # Skonto calculation from paid_amount
+
+    def test_order_skonto_info__no_paid_amount(self):
+        obj = Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            cached_sum=100.0,
+            payment_conditions="2:10;0:30",
+        )
+        self.assertEqual(obj.calc_skonto_info(), (Decimal("0.00"), False))
+
+    def test_order_skonto_info__exact_payment(self):
+        obj = Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            cached_sum=100.0,
+            paid_amount=100.0,
+            payment_conditions="2:10;0:30",
+        )
+        self.assertEqual(obj.calc_skonto_info(), (Decimal("0.00"), False))
+
+    def test_order_skonto_info__matches_payment_condition_with_5rp_rounding(self):
+        # 10.80 * 0.98 = 10.584 -> runden = 10.60
+        obj = Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            cached_sum=10.80,
+            paid_amount=10.60,
+            payment_conditions="2:10;0:30",
+        )
+        self.assertEqual(obj.calc_skonto_info(), (Decimal("2.00"), False))
+        self.assertEqual(obj.calc_skonto_percent(), Decimal("2.00"))
+
+    def test_order_skonto_info__deviating_paid_amount(self):
+        obj = Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            cached_sum=100.0,
+            paid_amount=95.0,
+            payment_conditions="2:10;0:30",
+        )
+        self.assertEqual(obj.calc_skonto_info(), (Decimal("5.00"), True))

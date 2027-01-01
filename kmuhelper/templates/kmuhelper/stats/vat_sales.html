@@ -1,0 +1,363 @@
+{% extends "kmuhelper/stats/base.html" %}
+{% load static %}
+
+{% block title %}MWST-Abrechnung (Verkauf) | KMUHelper Statistiken{% endblock %}
+
+{% block chartjs %}{% endblock %}
+
+{% block extrastyle %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'admin/css/forms.css' %}">
+    <style>
+        .vat-presets {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 12px;
+        }
+        .vat-presets button {
+            padding: 4px 10px;
+            font-size: 0.85em;
+            cursor: pointer;
+        }
+        .vat-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-top: 12px;
+        }
+        .vat-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            padding: 10px 14px;
+            margin: 16px 0;
+            background: var(--darkened-bg, #f8f8f8);
+            border: 1px solid var(--border-color, #ccc);
+            border-radius: 4px;
+        }
+        .vat-meta-item strong {
+            display: block;
+            font-size: 0.8em;
+            color: var(--body-quiet-color, #666);
+        }
+        .vat-warning-box {
+            padding: 10px 14px;
+            margin: 8px 0;
+            border-left: 4px solid #e0a800;
+            background: rgba(255, 193, 7, 0.14);
+            border-radius: 2px;
+        }
+        .vat-warning-box a {
+            margin-left: 8px;
+            font-weight: bold;
+        }
+        .vat-table-wrapper {
+            overflow-x: auto;
+            margin-bottom: 24px;
+        }
+        table.vat-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        table.vat-table th,
+        table.vat-table td {
+            padding: 6px 10px;
+            border-bottom: 1px solid var(--hairline-color, #ddd);
+            white-space: nowrap;
+        }
+        table.vat-table td.wrap {
+            white-space: normal;
+        }
+        table.vat-table th.num,
+        table.vat-table td.num {
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+        table.vat-table tfoot tr td {
+            font-weight: bold;
+            background: var(--darkened-bg, #f6f6f6);
+            border-top: 1px solid var(--border-color, #aaa);
+        }
+        table.vat-table tfoot tr.vat-gross-row td {
+            border-top: 2px solid var(--border-color, #666);
+            border-bottom: 3px double var(--border-color, #666);
+        }
+    </style>
+{% endblock %}
+
+{% block content %}
+    <h1>MWST-Abrechnung (Verkauf)</h1>
+
+    <form method="get" action="" id="vat-report-form">
+        <fieldset class="module aligned">
+            <h2>Zeitraum &amp; Filter</h2>
+
+            <div class="form-row">
+                <div class="vat-presets">
+                    <button type="button" class="button" data-preset="q1" data-year="{{ current_year }}">Q1 {{ current_year }}</button>
+                    <button type="button" class="button" data-preset="q2" data-year="{{ current_year }}">Q2 {{ current_year }}</button>
+                    <button type="button" class="button" data-preset="q3" data-year="{{ current_year }}">Q3 {{ current_year }}</button>
+                    <button type="button" class="button" data-preset="q4" data-year="{{ current_year }}">Q4 {{ current_year }}</button>
+                    <button type="button" class="button" data-preset="h1" data-year="{{ current_year }}">1. HJ {{ current_year }}</button>
+                    <button type="button" class="button" data-preset="h2" data-year="{{ current_year }}">2. HJ {{ current_year }}</button>
+                    <button type="button" class="button" data-preset="prev-q1" data-year="{{ current_year }}">Q1 {{ current_year|add:"-1" }}</button>
+                    <button type="button" class="button" data-preset="prev-q2" data-year="{{ current_year }}">Q2 {{ current_year|add:"-1" }}</button>
+                    <button type="button" class="button" data-preset="prev-q3" data-year="{{ current_year }}">Q3 {{ current_year|add:"-1" }}</button>
+                    <button type="button" class="button" data-preset="prev-q4" data-year="{{ current_year }}">Q4 {{ current_year|add:"-1" }}</button>
+                    <button type="button" class="button" data-preset="prev-year" data-year="{{ current_year }}">Vorjahr {{ current_year|add:"-1" }}</button>
+                </div>
+            </div>
+
+            {% for field in form %}
+                <div class="form-row field-{{ field.name }}">
+                    <div class="flex-container{% if field.errors %} errors{% endif %}">
+                        {{ field.label_tag }}
+                        {% if field.errors %}{{ field.errors }}{% endif %}
+                        {{ field }}
+                    </div>
+                </div>
+            {% endfor %}
+
+            {% if form.non_field_errors %}
+                <div class="form-row errors">{{ form.non_field_errors }}</div>
+            {% endif %}
+        </fieldset>
+
+        <div class="vat-actions">
+            <input type="submit" value="Auswertung anzeigen" class="default">
+            <button type="submit" name="format" value="xlsx" class="button">
+                <i class="fa-solid fa-file-excel"></i> Als Excel (.xlsx) herunterladen
+            </button>
+        </div>
+    </form>
+
+    {% if report %}
+        <div class="vat-meta">
+            <div class="vat-meta-item">
+                <strong>Zeitraum</strong>
+                {{ report.date_from|date:"Y-m-d" }} – {{ report.date_to|date:"Y-m-d" }}
+            </div>
+            <div class="vat-meta-item">
+                <strong>Abrechnungsart</strong>
+                {{ report.accounting_mode_label }}
+            </div>
+            <div class="vat-meta-item">
+                <strong>Zahlungsempfänger</strong>
+                {% if report.payment_receiver %}
+                    {{ report.payment_receiver.admin_name }}{% if report.payment_receiver.swiss_uid %} ({{ report.payment_receiver.swiss_uid }}){% endif %}
+                {% else %}
+                    Alle Zahlungsempfänger
+                {% endif %}
+            </div>
+            <div class="vat-meta-item">
+                <strong>Bestellungen</strong>
+                {{ report.order_count }}
+            </div>
+            <div class="vat-meta-item">
+                <strong>Erstellt am</strong>
+                {{ report.generated_at|date:"Y-m-d H:i:s" }}
+            </div>
+            <div class="vat-meta-item" style="margin-left: auto; align-self: center;">
+                <a class="button" href="?{{ xlsx_query_string }}">
+                    <i class="fa-solid fa-file-excel"></i> Excel (.xlsx) herunterladen
+                </a>
+            </div>
+        </div>
+
+        {% if report.warnings %}
+            <div class="vat-warnings">
+                {% for warning in report.warnings %}
+                    <div class="vat-warning-box">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        {{ warning.message }}
+                        {% if warning.admin_url %}
+                            <a href="{{ warning.admin_url }}" target="_blank" rel="noopener noreferrer">Im Admin anzeigen</a>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <h2>Nach Produkt / Kosten</h2>
+
+        <div class="vat-table-wrapper">
+            <table class="vat-table">
+                <thead>
+                <tr>
+                    <th>ArtNr</th>
+                    <th>Typ</th>
+                    <th>Name</th>
+                    <th class="num">Einzelpreis</th>
+                    <th class="num">Skonto %</th>
+                    <th class="num">Anzahl</th>
+                    <th class="num">Satz</th>
+                    <th class="num">Summe</th>
+                    {% for _, rate_label in report.vat_rate_columns %}
+                        <th class="num">Summe {{ rate_label }}</th>
+                    {% endfor %}
+                </tr>
+                </thead>
+                <tbody>
+                {% for row in report.product_rows %}
+                    <tr>
+                        <td>{{ row.article_number }}</td>
+                        <td>{{ row.item_type }}</td>
+                        <td class="wrap">{{ row.name }}</td>
+                        <td class="num">{{ row.unit_price|floatformat:2 }}</td>
+                        <td class="num">{{ row.skonto_percent|floatformat:2 }}%</td>
+                        <td class="num">{{ row.quantity }}</td>
+                        <td class="num">{{ row.vat_rate_label }}</td>
+                        <td class="num">{{ row.net_sum_rounded|floatformat:2 }}</td>
+                        {% for val in row.rate_cells %}
+                            <td class="num">{% if val is not None %}{{ val|floatformat:2 }}{% endif %}</td>
+                        {% endfor %}
+                    </tr>
+                {% empty %}
+                    <tr>
+                        <td colspan="{{ report.vat_rate_columns|length|add:8 }}">Keine Einträge im gewählten Zeitraum.</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+                <tfoot>
+                <tr>
+                    <td colspan="7">Total exkl. MwSt (Netto)</td>
+                    <td class="num">{{ report.totals.net_total_rounded|floatformat:2 }}</td>
+                    {% for val in report.totals.net_rate_cells %}
+                        <td class="num">{{ val|floatformat:2 }}</td>
+                    {% endfor %}
+                </tr>
+                <tr>
+                    <td colspan="7">MwSt-Betrag</td>
+                    <td class="num">{{ report.totals.vat_total_rounded|floatformat:2 }}</td>
+                    {% for val in report.totals.vat_rate_cells %}
+                        <td class="num">{{ val|floatformat:2 }}</td>
+                    {% endfor %}
+                </tr>
+                <tr class="vat-gross-row">
+                    <td colspan="7">Total inkl. MwSt (Brutto)</td>
+                    <td class="num">{{ report.totals.gross_total_rounded|floatformat:2 }}</td>
+                    {% for val in report.totals.gross_rate_cells %}
+                        <td class="num">{{ val|floatformat:2 }}</td>
+                    {% endfor %}
+                </tr>
+                </tfoot>
+            </table>
+        </div>
+
+        <details open>
+            <summary><h2 style="display: inline; cursor: pointer;">Nach Bestellung ({{ report.order_count }})</h2></summary>
+
+            <div class="vat-table-wrapper" style="margin-top: 10px;">
+                <table class="vat-table">
+                    <thead>
+                    <tr>
+                        <th>Bestell-Nr.</th>
+                        <th class="num">Kunden-ID</th>
+                        <th>Rechnungsdatum</th>
+                        <th>Zahlungsdatum</th>
+                        <th>Status</th>
+                        <th class="num">Rechnungstotal (Brutto)</th>
+                        <th class="num">Bezahlter Betrag</th>
+                        <th class="num">Skonto %</th>
+                        <th class="num">Summe</th>
+                        {% for _, rate_label in report.vat_rate_columns %}
+                            <th class="num">Summe {{ rate_label }}</th>
+                        {% endfor %}
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {% for row in report.order_rows %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'admin:kmuhelper_order_change' row.order_id %}" target="_blank" rel="noopener noreferrer">
+                                    #{{ row.order_pkfill }}
+                                </a>
+                            </td>
+                            <td class="num">{% if row.customer_id is not None %}{{ row.customer_id }}{% else %}-{% endif %}</td>
+                            <td>{% if row.invoice_date %}{{ row.invoice_date|date:"Y-m-d" }}{% else %}-{% endif %}</td>
+                            <td>{% if row.paid_on %}{{ row.paid_on|date:"Y-m-d" }}{% else %}-{% endif %}</td>
+                            <td>{{ row.status_display }}</td>
+                            <td class="num">{{ row.cached_sum|floatformat:2 }}</td>
+                            <td class="num">{% if row.paid_amount is not None %}{{ row.paid_amount|floatformat:2 }}{% else %}-{% endif %}</td>
+                            <td class="num">{{ row.skonto_percent|floatformat:2 }}%</td>
+                            <td class="num">{{ row.net_sum_rounded|floatformat:2 }}</td>
+                            {% for val in row.rate_cells %}
+                                <td class="num">{% if val is not None %}{{ val|floatformat:2 }}{% endif %}</td>
+                            {% endfor %}
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="{{ report.vat_rate_columns|length|add:9 }}">Keine Bestellungen im gewählten Zeitraum.</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                    <tfoot>
+                    <tr>
+                        <td colspan="5">Total exkl. MwSt (Netto)</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td class="num">{{ report.totals.net_total_rounded|floatformat:2 }}</td>
+                        {% for val in report.totals.net_rate_cells %}
+                            <td class="num">{{ val|floatformat:2 }}</td>
+                        {% endfor %}
+                    </tr>
+                    <tr>
+                        <td colspan="5">MwSt-Betrag</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td class="num">{{ report.totals.vat_total_rounded|floatformat:2 }}</td>
+                        {% for val in report.totals.vat_rate_cells %}
+                            <td class="num">{{ val|floatformat:2 }}</td>
+                        {% endfor %}
+                    </tr>
+                    <tr class="vat-gross-row">
+                        <td colspan="5">Total inkl. MwSt (Brutto)</td>
+                        <td class="num">{{ report.totals.cached_sum_total|floatformat:2 }}</td>
+                        <td class="num">{{ report.totals.paid_amount_total|floatformat:2 }}</td>
+                        <td></td>
+                        <td class="num">{{ report.totals.gross_total_rounded|floatformat:2 }}</td>
+                        {% for val in report.totals.gross_rate_cells %}
+                            <td class="num">{{ val|floatformat:2 }}</td>
+                        {% endfor %}
+                    </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </details>
+    {% endif %}
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            const fromInput = document.getElementById("id_date_from");
+            const toInput = document.getElementById("id_date_to");
+            document.querySelectorAll(".vat-presets button").forEach((btn) => {
+                btn.addEventListener("click", () => {
+                    const year = parseInt(btn.dataset.year, 10);
+                    const prev = year - 1;
+                    const ranges = {
+                        "q1": [`${year}-01-01`, `${year}-03-31`],
+                        "q2": [`${year}-04-01`, `${year}-06-30`],
+                        "q3": [`${year}-07-01`, `${year}-09-30`],
+                        "q4": [`${year}-10-01`, `${year}-12-31`],
+                        "h1": [`${year}-01-01`, `${year}-06-30`],
+                        "h2": [`${year}-07-01`, `${year}-12-31`],
+                        "prev-q1": [`${prev}-01-01`, `${prev}-03-31`],
+                        "prev-q2": [`${prev}-04-01`, `${prev}-06-30`],
+                        "prev-q3": [`${prev}-07-01`, `${prev}-09-30`],
+                        "prev-q4": [`${prev}-10-01`, `${prev}-12-31`],
+                        "prev-year": [`${prev}-01-01`, `${prev}-12-31`],
+                    };
+                    const range = ranges[btn.dataset.preset];
+                    if (range) {
+                        fromInput.value = range[0];
+                        toInput.value = range[1];
+                    }
+                });
+            });
+        });
+    </script>
+{% endblock %}
