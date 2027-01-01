@@ -370,6 +370,7 @@ dependencies = [
     { name = "requests" },
     { name = "rich" },
     { name = "woocommerce" },
+    { name = "xlsxwriter" },
 ]
 
 [package.optional-dependencies]
@@ -393,6 +394,7 @@ requires-dist = [
     { name = "requests", specifier = ">=2.26.0" },
     { name = "rich", specifier = ">=10.15.2" },
     { name = "woocommerce", specifier = ">=3.0.0,<4" },
+    { name = "xlsxwriter", specifier = ">=3.3.8" },
 ]
 provides-extras = ["dev"]
 
@@ -754,4 +756,13 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/9a/e1/a65781f73ae47c59900e6a88a07af42109233c9f4e8be4e0a8051c817893/WooCommerce-3.0.0.tar.gz", hash = "sha256:fcb7498e01dcdf618051fca86168bd198c14ff6dc5d02a41d27805832ad79d35", size = 6027, upload-time = "2021-03-13T19:54:10.327Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d8/48/2f4ba43d234d34d09f0975b0553a116affdcec6a13811426b73ee929c83e/WooCommerce-3.0.0-py3-none-any.whl", hash = "sha256:be054cf47fbe1ce9e88f380c546835b2e725716cfd91fb8188659b2cb282fe77", size = 7009, upload-time = "2021-03-13T19:54:08.947Z" },
+]
+
+[[package]]
+name = "xlsxwriter"
+version = "3.3.8"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/07/ae/b824c978b69d55dc28590677064a1e61c120dd977810647da6f4acd95c50/xlsxwriter-3.3.8.tar.gz", hash = "sha256:a34a7924a26d8c302d3a05f6324e18c76ff65f7b47efd7d0af585b786b79c007", size = 245156, upload-time = "2026-12-31T11:56:49.712Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/d9/b8/7ae87685d9c3844617878747bff363874b2ab695baebd4ec3cc8c89c8e74/xlsxwriter-3.3.8-py3-none-any.whl", hash = "sha256:a7c8cf88c9037346e01d669fafed2af75b9def42d562b51cefa58eff39921475", size = 196671, upload-time = "2026-12-31T11:56:48.493Z" },
 ]

@@ -9,6 +9,9 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy
 from kmuhelper.decorators import require_all_kmuhelper_perms
 from kmuhelper.modules.main.models import OrderItem, Order
+from kmuhelper.modules.stats.forms import VatSalesReportForm
+from kmuhelper.modules.stats.vat_export import build_vat_sales_xlsx_response
+from kmuhelper.modules.stats.vat_report import build_vat_sales_report
 from kmuhelper.translations import langselect
 from kmuhelper.utils import render_error
 
@@ -134,3 +137,41 @@ def best_products(request):
         "product_counts": [p[1] for p in products],
     }
     return render(request, "kmuhelper/stats/best_products.html", context)
+
+
+@login_required(login_url=reverse_lazy("kmuhelper:login"))
+@require_all_kmuhelper_perms(["view_order"])
+def stats_vat_sales(request):
+    report = None
+    xlsx_query_string = ""
+    submitted = any(
+        key in request.GET
+        for key in ("date_from", "date_to", "accounting_mode", "payment_receiver")
+    )
+
+    if submitted:
+        form = VatSalesReportForm(request.GET)
+        if form.is_valid():
+            report = build_vat_sales_report(
+                date_from=form.cleaned_data["date_from"],
+                date_to=form.cleaned_data["date_to"],
+                accounting_mode=form.cleaned_data["accounting_mode"],
+                payment_receiver=form.cleaned_data["payment_receiver"],
+            )
+            if request.GET.get("format") == "xlsx":
+                return build_vat_sales_xlsx_response(report)
+
+            params = request.GET.copy()
+            params["format"] = "xlsx"
+            xlsx_query_string = params.urlencode()
+    else:
+        form = VatSalesReportForm()
+
+    context = {
+        "has_permission": True,
+        "form": form,
+        "report": report,
+        "xlsx_query_string": xlsx_query_string,
+        "current_year": timezone.localdate().year,
+    }
+    return render(request, "kmuhelper/stats/vat_sales.html", context)
