@@ -1084,6 +1084,7 @@ class ProductAdmin(CustomModelAdmin):
     list_filter = (
         ProductTypeFilter,
         WooCommerceStateFilter,
+        "infinite_stock",
         "supplier",
         "categories",
     )
@@ -1142,6 +1143,7 @@ class ProductAdmin(CustomModelAdmin):
                         "quantity_description",
                         "selling_price",
                         "vat_rate",
+                        "infinite_stock",
                         "stock_current",
                         "stock_target",
                     ]
@@ -1190,7 +1192,9 @@ class ProductAdmin(CustomModelAdmin):
     @admin.action(description=_("Lagerbestand zurücksetzen"), permissions=["change"])
     def reset_stock(self, request, queryset):
         with transaction.atomic():
-            products = list(queryset.select_for_update().order_by("pk"))
+            products = list(
+                queryset.filter(infinite_stock=False).select_for_update().order_by("pk")
+            )
             for product in products:
                 product.stock_current = 0
                 product.save(update_fields=["stock_current"])

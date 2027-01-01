@@ -46,7 +46,7 @@ class StockUtils:
     def get_stock_data(product_ids: list[int]) -> list[StockData]:
         from kmuhelper.modules.main.models import Product, OrderItem, SupplyItem
 
-        qs = Product.objects.filter(id__in=product_ids).annotate(
+        qs = Product.objects.filter(id__in=product_ids, infinite_stock=False).annotate(
             total_going=Coalesce(
                 Subquery(
                     OrderItem.objects.filter(

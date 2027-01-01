@@ -6,9 +6,12 @@ from unittest.mock import patch
 
 from django.contrib.admin.sites import AdminSite
 from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
 from django.contrib.messages.storage.fallback import FallbackStorage
-from django.test import RequestFactory, TestCase
+from django.test import Client, RequestFactory, TestCase
 
+from kmuhelper.modules.app.models import App_Stock
+from kmuhelper.modules.emails.models import EMail
 from kmuhelper.modules.main.admin import ProductAdmin
 from kmuhelper.modules.main.models import (
     ContactPerson,
@@ -19,6 +22,7 @@ from kmuhelper.modules.main.models import (
     Supply,
     SupplyItem,
 )
+from kmuhelper.modules.main.utils import StockUtils
 
 
 def _attach_messages(request):
@@ -184,3 +188,116 @@ class AtomicStockTransitionsTest(TestCase):
         self.product_b.refresh_from_db()
         self.assertEqual(self.product_a.stock_current, 0)
         self.assertEqual(self.product_b.stock_current, 0)
+
+
+class InfiniteStockTest(TestCase):
+    def setUp(self):
+        self.contact_person = ContactPerson.objects.create(name="X X", phone="x", email="x@x")
+        self.payment_receiver = PaymentReceiver.objects.create()
+        self.normal_product = Product.objects.create(
+            article_number="NORM-1",
+            name="Normal Product",
+            stock_current=10,
+            stock_target=5,
+            infinite_stock=False,
+        )
+        self.infinite_product = Product.objects.create(
+            article_number="INF-1",
+            name="Infinite Product",
+            stock_current=0,
+            stock_target=5,
+            infinite_stock=True,
+        )
+        self.user = User.objects.create_user(
+            username="staff_inf", password="<PASSWORD>", is_staff=True, is_superuser=True
+        )
+        self.factory = RequestFactory()
+        self.product_admin = ProductAdmin(Product, AdminSite())
+
+    def test_order_transition_skips_infinite_stock(self):
+        order = Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            is_shipped=True,
+        )
+        OrderItem.objects.create(order=order, linked_product=self.normal_product, quantity=3)
+        OrderItem.objects.create(order=order, linked_product=self.infinite_product, quantity=4)
+
+        order.second_save()
+
+        self.normal_product.refresh_from_db()
+        self.infinite_product.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(self.normal_product.stock_current, 7)
+        self.assertEqual(self.infinite_product.stock_current, 0)
+        self.assertTrue(order.is_removed_from_stock)
+
+    def test_order_with_only_infinite_stock_marks_removed(self):
+        order = Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            is_shipped=True,
+        )
+        OrderItem.objects.create(order=order, linked_product=self.infinite_product, quantity=2)
+
+        order.second_save()
+
+        self.infinite_product.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(self.infinite_product.stock_current, 0)
+        self.assertTrue(order.is_removed_from_stock)
+
+    def test_supply_transition_skips_infinite_stock(self):
+        supply = Supply.objects.create(name="Mixed Supply")
+        SupplyItem.objects.create(supply=supply, product=self.normal_product, quantity=5)
+        SupplyItem.objects.create(supply=supply, product=self.infinite_product, quantity=5)
+
+        self.assertTrue(supply.add_to_stock())
+
+        self.normal_product.refresh_from_db()
+        self.infinite_product.refresh_from_db()
+        supply.refresh_from_db()
+        self.assertEqual(self.normal_product.stock_current, 15)
+        self.assertEqual(self.infinite_product.stock_current, 0)
+        self.assertTrue(supply.is_added_to_stock)
+
+    def test_reset_stock_skips_infinite_stock(self):
+        self.infinite_product.stock_current = 42
+        self.infinite_product.save()
+
+        request = _attach_messages(self.factory.post("/admin/kmuhelper/product/"))
+        request.user = self.user
+        self.product_admin.reset_stock(request, Product.objects.all())
+
+        self.normal_product.refresh_from_db()
+        self.infinite_product.refresh_from_db()
+        self.assertEqual(self.normal_product.stock_current, 0)
+        self.assertEqual(self.infinite_product.stock_current, 42)
+
+    def test_stock_warnings_ignore_infinite_stock(self):
+        stock_data = StockUtils.get_stock_data([self.normal_product.pk, self.infinite_product.pk])
+        self.assertEqual([d.product.id for d in stock_data], [self.normal_product.pk])
+
+        # Email warning: only infinite_product is below stock_target (0 < 5), normal is 10 >= 5
+        result = StockUtils.send_stock_warning(stock_data, email_receiver="alerts@example.com")
+        self.assertIsNone(result)
+        self.assertEqual(EMail.objects.count(), 0)
+
+        # Admin toast messages: no warning/error should be generated for infinite_product
+        request = _attach_messages(self.factory.get("/admin/kmuhelper/product/"))
+        StockUtils.generate_admin_messages(request, stock_data)
+        self.assertEqual(list(get_messages(request)), [])
+
+    def test_app_stock_queryset_and_changelist_hide_infinite_stock(self):
+        self.assertEqual(
+            list(App_Stock.objects.values_list("pk", flat=True)),
+            [self.normal_product.pk],
+        )
+        self.assertEqual(Product.objects.count(), 2)
+
+        client = Client()
+        client.force_login(self.user)
+        response = client.get("/admin/kmuhelper/app_stock/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Normal Product")
+        self.assertNotContains(response, "Infinite Product")

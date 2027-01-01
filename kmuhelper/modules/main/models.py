@@ -586,7 +586,7 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
                         for product_id in sorted(quantities_by_product):
                             quantity = quantities_by_product[product_id]
                             if quantity:
-                                Product.objects.filter(pk=product_id).update(
+                                Product.objects.filter(pk=product_id, infinite_stock=False).update(
                                     stock_current=models.F("stock_current") - quantity
                                 )
 
@@ -1403,7 +1403,7 @@ class Supply(CustomModel):
             for product_id in sorted(quantities_by_product):
                 quantity = quantities_by_product[product_id]
                 if quantity:
-                    Product.objects.filter(pk=product_id).update(
+                    Product.objects.filter(pk=product_id, infinite_stock=False).update(
                         stock_current=models.F("stock_current") + quantity
                     )
 
@@ -1570,6 +1570,14 @@ class Product(CustomModel, WooCommerceModelMixin):
         default=constants.VAT_RATE_DEFAULT,
     )
 
+    infinite_stock = models.BooleanField(
+        verbose_name=_("Unendlicher Lagerbestand?"),
+        default=False,
+        help_text=_(
+            "Produkte mit unendlichem Lagerbestand werden bei Lagerbewegungen und "
+            "Lagerbestandswarnungen ignoriert und im Lagerbestand ausgeblendet."
+        ),
+    )
     stock_current = models.IntegerField(
         verbose_name=_("Lagerbestand"),
         default=0,

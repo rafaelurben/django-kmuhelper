@@ -87,6 +87,7 @@ class App_StockAdmin(App_AdminBase, ProductAdmin):
         "linked_note_html",
     ]
     list_editable = ["stock_current", "stock_target"]
+    list_filter = tuple(f for f in ProductAdmin.list_filter if f != "infinite_stock")
 
     actions = ["reset_stock"]
 
