@@ -1,12 +1,13 @@
 """Tests for camt.053 (001.04 and 001.08) payment import parser and upload flow."""
 
 import io
-from datetime import date
+import re
+from datetime import date, datetime, timezone as dt_timezone
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from kmuhelper.modules.integrations.paymentimport.models import (
@@ -20,6 +21,7 @@ from kmuhelper.modules.integrations.paymentimport.parser import (
     UnsupportedCamtFormatError,
     parse_camt_file,
 )
+from kmuhelper.modules.main.models import ContactPerson, Order, OrderItem, PaymentReceiver
 
 
 def _build_camt_xml(
@@ -570,3 +572,71 @@ class PaymentImportUploadViewTest(TestCase):
         self.assertEqual(malformed.status_code, 200)
         self.assertContains(malformed, "Die Datei kann nicht verarbeitet werden!")
         self.assertEqual(PaymentImport.objects.count(), 0)
+
+    @override_settings(USE_THOUSAND_SEPARATOR=True)
+    def test_process_view_renders_unlocalized_paid_amount_for_api(self):
+        contact = ContactPerson.objects.create(
+            name="Test Contact", phone="+41 00 000 00 00", email="contact@example.com"
+        )
+        receiver = PaymentReceiver.objects.create(
+            internal_name="Firma A",
+            invoice_name="Firma A AG",
+            invoice_street="Musterstrasse",
+            invoice_postcode="3000",
+            invoice_city="Bern",
+        )
+        order = Order.objects.create(
+            contact_person=contact,
+            payment_receiver=receiver,
+            is_paid=False,
+            paid_on=None,
+            paid_amount=None,
+            invoice_date=date(2026, 11, 1),
+        )
+        OrderItem.objects.create(
+            order=order,
+            article_number="A1",
+            name="Prod",
+            product_price=1234.50,
+            vat_rate=0.0,
+        )
+        order.second_save()
+
+        payment_import = PaymentImport.objects.create(
+            data_msgid="PROCESS-L10N-1",
+            data_creationdate=datetime(2026, 11, 12, 12, 0, tzinfo=dt_timezone.utc),
+        )
+        PaymentImportEntry.objects.create(
+            parent=payment_import,
+            ref=f"{order.pk:022d}00001",
+            valuedate=date(2026, 11, 12),
+            amount=1234.50,
+            currency="CHF",
+            name="Max Muster",
+        )
+
+        resp = self.client.get(
+            reverse("admin:kmuhelper_paymentimport_process", args=[payment_import.pk])
+        )
+        self.assertEqual(resp.status_code, 200)
+        html = resp.content.decode("utf-8")
+
+        paid_on_match = re.search(r'data-paid-on="([^"]+)"', html)
+        paid_amount_match = re.search(r'data-paid-amount="([^"]+)"', html)
+        self.assertIsNotNone(paid_on_match)
+        self.assertIsNotNone(paid_amount_match)
+        self.assertEqual(paid_on_match.group(1), "2026-11-12")
+        self.assertEqual(paid_amount_match.group(1), "1234.5")
+
+        api_resp = self.client.post(
+            reverse("kmuhelper:api-orders-set-paid", args=[order.pk]),
+            {
+                "paid_on": paid_on_match.group(1),
+                "paid_amount": paid_amount_match.group(1),
+            },
+        )
+        self.assertEqual(api_resp.status_code, 200)
+        order.refresh_from_db()
+        self.assertTrue(order.is_paid)
+        self.assertEqual(order.paid_on, date(2026, 11, 12))
+        self.assertEqual(order.paid_amount, 1234.5)
