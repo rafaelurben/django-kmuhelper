@@ -328,7 +328,7 @@ class OrderAdmin(CustomModelAdmin):
                     {
                         "fields": [
                             ("display_total_breakdown", "display_payment_conditions"),
-                            ("paid_on", "is_paid"),
+                            ("paid_on", "paid_amount", "is_paid"),
                         ]
                     },
                 ),
@@ -435,6 +435,10 @@ class OrderAdmin(CustomModelAdmin):
                 errorcount += 1
             else:
                 order.is_paid = True
+                if order.paid_on is None:
+                    order.paid_on = timezone.localdate()
+                if order.paid_amount is None:
+                    order.paid_amount = order.cached_sum
                 if order.is_shipped:
                     order.status = "completed"
                 order.save()

@@ -442,6 +442,12 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
         blank=True,
         null=True,
     )
+    paid_amount = models.FloatField(
+        verbose_name=_("Bezahlter Betrag"),
+        default=None,
+        blank=True,
+        null=True,
+    )
 
     payment_purpose = models.CharField(
         verbose_name=_("Zahlungszweck"),
@@ -932,6 +938,7 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
         "is_removed_from_stock",
         "is_shipped",
         "is_paid",
+        "paid_amount",
         "payment_method",
         "order_key",
     ]

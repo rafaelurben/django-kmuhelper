@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from django.utils.translation import gettext
 
 import kmuhelper.modules.main.models as models
@@ -8,6 +10,25 @@ from kmuhelper.modules.main.utils import StockUtils
 from kmuhelper.utils import runden
 
 _ = gettext
+
+
+def _parse_wc_date(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value).date()
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_wc_total(wc_obj: dict, fallback=None):
+    total = wc_obj.get("total")
+    if total not in (None, ""):
+        try:
+            return float(total)
+        except (TypeError, ValueError):
+            pass
+    return fallback
 
 
 class WCOrdersAPI(WC_BaseObjectAPI):
@@ -22,6 +43,10 @@ class WCOrdersAPI(WC_BaseObjectAPI):
 
         if wc_obj["date_paid"]:
             db_obj.is_paid = True
+            if db_obj.paid_on is None:
+                db_obj.paid_on = _parse_wc_date(wc_obj["date_paid"])
+            if db_obj.paid_amount is None:
+                db_obj.paid_amount = _parse_wc_total(wc_obj, fallback=db_obj.cached_sum)
         db_obj.status = wc_obj["status"]
         db_obj.customer_note = wc_obj["customer_note"]
 
@@ -61,6 +86,7 @@ class WCOrdersAPI(WC_BaseObjectAPI):
             is_removed_from_stock=(True if wc_obj["status"] == "completed" else False),
             payment_method=wc_obj["payment_method"],
             is_paid=(True if wc_obj["date_paid"] else False),
+            paid_on=_parse_wc_date(wc_obj["date_paid"]),
             customer_note=wc_obj["customer_note"],
             order_key=wc_obj["order_key"],
             addr_billing_first_name=wc_obj["billing"]["first_name"],
@@ -157,6 +183,9 @@ class WCOrdersAPI(WC_BaseObjectAPI):
 
         db_obj.save()
         db_obj.second_save()
+        if wc_obj["date_paid"] and db_obj.paid_amount is None:
+            db_obj.paid_amount = _parse_wc_total(wc_obj, fallback=db_obj.cached_sum)
+            db_obj.save()
         self.log("Order created:", str(db_obj))
 
         if send_stock_warning:
