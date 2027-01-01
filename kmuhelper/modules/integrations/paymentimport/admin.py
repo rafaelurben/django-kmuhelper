@@ -7,12 +7,12 @@ from kmuhelper.modules.integrations.paymentimport.models import (
     PaymentImport,
     PaymentImportEntry,
 )
-from kmuhelper.overrides import CustomModelAdmin
+from kmuhelper.overrides import CustomModelAdmin, CustomTabularInline
 
 _ = gettext_lazy
 
 
-class PaymentImportAdminEntryInline(admin.TabularInline):
+class PaymentImportAdminEntryInline(CustomTabularInline):
     model = PaymentImportEntry
     verbose_name = _("Eintrag")
     verbose_name_plural = _("Einträge")
@@ -33,6 +33,17 @@ class PaymentImportAdminEntryInline(admin.TabularInline):
         "betrag",
     )
     ordering = ("ref",)
+
+    # Permissions
+
+    NO_ADD = True
+    NO_CHANGE = True
+    NO_DELETE = True
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.has_perm("kmuhelper.view_paymentimport") or request.user.has_perm(
+            "kmuhelper.change_paymentimport"
+        )
 
 
 @admin.register(PaymentImport)

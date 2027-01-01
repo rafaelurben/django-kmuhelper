@@ -43,7 +43,7 @@ def order_view_pdf(request, obj):
 
     # Set invoice date if not present
     if order.invoice_date is None:
-        order.invoice_date = timezone.now()
+        order.invoice_date = timezone.localdate()
         order.save()
 
     with Language(lang):
