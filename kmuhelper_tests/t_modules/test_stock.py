@@ -456,3 +456,76 @@ class StockLogTest(TestCase):
         client.force_login(no_perm_staff)
         denied = client.get("/admin/kmuhelper/stocklogentry/")
         self.assertEqual(denied.status_code, 403)
+
+
+class BulkAdminStockWarningDeduplicationTest(TestCase):
+    def setUp(self):
+        self.contact_person = ContactPerson.objects.create(name="X X", phone="x", email="x@x")
+        self.payment_receiver = PaymentReceiver.objects.create()
+        self.product = Product.objects.create(
+            article_number="DEDUP-1",
+            name="Shared Product",
+            stock_current=5,
+            stock_target=3,
+        )
+        self.user = User.objects.create_user(
+            username="bulk_admin", password="<PASSWORD>", is_staff=True, is_superuser=True
+        )
+        self.client = Client()
+        self.client.force_login(self.user)
+
+    def test_app_shipping_bulk_save_deduplicates_stock_warnings_with_final_stock(self):
+        order1 = Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            is_shipped=False,
+        )
+        order2 = Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            is_shipped=False,
+        )
+        OrderItem.objects.create(order=order1, linked_product=self.product, quantity=2)
+        OrderItem.objects.create(order=order2, linked_product=self.product, quantity=2)
+
+        # Fetch changelist to get the exact management form + initial values
+        get_resp = self.client.get("/admin/kmuhelper/app_shipping/")
+        self.assertEqual(get_resp.status_code, 200)
+        formset = get_resp.context["cl"].formset
+
+        post_data = {
+            "form-TOTAL_FORMS": str(formset.total_form_count()),
+            "form-INITIAL_FORMS": str(formset.initial_form_count()),
+            "form-MIN_NUM_FORMS": str(formset.min_num),
+            "form-MAX_NUM_FORMS": str(formset.max_num),
+            "_save": "Save",
+        }
+        for i, form in enumerate(formset.forms):
+            post_data[f"form-{i}-id"] = str(form.instance.pk)
+            post_data[f"form-{i}-shipped_on"] = ""
+            post_data[f"form-{i}-is_shipped"] = "on"
+            post_data[f"form-{i}-status"] = form.instance.status
+            post_data[f"form-{i}-tracking_number"] = form.instance.tracking_number
+
+        post_resp = self.client.post("/admin/kmuhelper/app_shipping/", post_data, follow=True)
+        self.assertEqual(post_resp.status_code, 200)
+
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock_current, 1)
+
+        msgs = [str(m) for m in get_messages(post_resp.wsgi_request)]
+        stock_msgs = [m for m in msgs if "DEDUP-1" in m]
+        # Exactly one warning for the shared product, with final post-shipping stock (1, going 0)
+        self.assertEqual(len(stock_msgs), 1)
+        self.assertIn("1", stock_msgs[0])
+        self.assertIn("0", stock_msgs[0])
+        self.assertFalse(hasattr(post_resp.wsgi_request, StockUtils.DEFERRED_WARNING_ATTR))
+
+    def test_defer_admin_messages_cleans_up_on_exception(self):
+        request = _attach_messages(RequestFactory().post("/admin/kmuhelper/app_shipping/"))
+        with self.assertRaises(RuntimeError):
+            with StockUtils.defer_admin_messages(request):
+                StockUtils.queue_admin_messages(request, [self.product.pk])
+                raise RuntimeError("boom")
+        self.assertFalse(hasattr(request, StockUtils.DEFERRED_WARNING_ATTR))
+        self.assertEqual(list(get_messages(request)), [])

@@ -478,18 +478,16 @@ class OrderAdmin(CustomModelAdmin):
 
     # Save
 
-    def save_model(self, request, obj, form, change):
-        super().save_model(request, obj, form, change)
-
-        # stock warnings
-        if obj:
-            stock_data = StockUtils.get_stock_data(obj.products.values_list("pk", flat=True))
-            StockUtils.generate_admin_messages(request, stock_data)
-
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
 
         form.instance.second_save(user=request.user)
+
+        # stock warnings
+        if form.instance:
+            StockUtils.queue_admin_messages(
+                request, form.instance.products.values_list("pk", flat=True)
+            )
 
     # Views
 
@@ -1298,8 +1296,7 @@ class ProductAdmin(CustomModelAdmin):
 
         # stock warnings
         if obj:
-            stock_data = StockUtils.get_stock_data([obj.pk])
-            StockUtils.generate_admin_messages(request, stock_data)
+            StockUtils.queue_admin_messages(request, [obj.pk])
 
 
 class ProductCategoryAdminChildrenInline(CustomTabularInline):
