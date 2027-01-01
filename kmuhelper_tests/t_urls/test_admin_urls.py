@@ -6,13 +6,16 @@ import logging
 
 from django.conf import settings
 from django.contrib.admin.models import ADDITION
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Permission, User
 from django.test import Client, TestCase
 from django.utils import timezone
 
 from kmuhelper.modules.api.models import ApiKey
 from kmuhelper.modules.emails.models import Attachment, EMail, EMailTemplate
-from kmuhelper.modules.integrations.paymentimport.models import PaymentImport
+from kmuhelper.modules.integrations.paymentimport.models import (
+    PaymentImport,
+    PaymentImportEntry,
+)
 from kmuhelper.modules.log.models import AdminLogEntry
 from kmuhelper.modules.main.models import (
     ContactPerson,
@@ -167,7 +170,25 @@ class AdminURLTests(TestCase):
 
     def test_model_admin_payment_import(self):
         obj = PaymentImport.objects.create(data_creationdate=timezone.now())
+        PaymentImportEntry.objects.create(
+            parent=obj,
+            name="Max Muster",
+            amount=42.0,
+            currency="CHF",
+        )
         self._test_model_admins("paymentimport", obj.pk, check_add=False)
+
+        # Non-superuser staff with view_paymentimport should also see the entry inline
+        staff = User.objects.create_user(
+            username="staff_paymentimport", password="<PASSWORD>", is_staff=True
+        )
+        staff.user_permissions.add(Permission.objects.get(codename="view_paymentimport"))
+        staff_client = Client()
+        staff_client.force_login(staff)
+        response = staff_client.get(f"/admin/kmuhelper/paymentimport/{obj.pk}/change/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["inline_admin_formsets"]), 1)
+        self.assertContains(response, "Max Muster")
 
     # Test model admins: settings
 
