@@ -1,5 +1,5 @@
 import string
-from datetime import datetime, timedelta
+from datetime import date as date_type, datetime, timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from random import randint
 
@@ -34,6 +34,12 @@ _ = gettext_lazy
 
 def log(content, *args):
     print("[deep_pink4][KMUHelper Main][/] -", content, *args)
+
+
+def _to_date(value: date_type | datetime) -> date_type:
+    if isinstance(value, datetime):
+        return timezone.localdate(value) if timezone.is_aware(value) else value.date()
+    return value
 
 
 ###################
@@ -632,6 +638,8 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
         if not self.payment_conditions:
             return []
 
+        base_date = _to_date(self.invoice_date or self.date)
+
         data = []
         for pc in self.payment_conditions.split(";"):
             percent, days = pc.split(":")
@@ -639,7 +647,7 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
             data.append(
                 {
                     "days": days,
-                    "date": (self.invoice_date or self.date) + timedelta(days=days),
+                    "date": base_date + timedelta(days=days),
                     "percent": percent,
                     "price": runden(self.cached_sum * (1 - (percent / 100))),
                 }
@@ -812,14 +820,19 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
     def display_is_paid(self):
         return self.is_paid
 
-    def is_correct_payment(self, amount: float, date: datetime):
+    def is_correct_payment(self, amount: float, date: date_type | datetime | None):
         """Check if a payment made on a certain date has the correct amount for this order"""
 
         if amount == self.cached_sum:
             return True
 
+        if date is None:
+            return False
+
+        payment_date = _to_date(date)
+
         for condition in self.get_payment_conditions_data():
-            if amount == condition["price"] and date <= condition["date"]:
+            if amount == condition["price"] and payment_date <= condition["date"]:
                 return True
 
         return False
@@ -831,7 +844,7 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
     def create_email_invoice(self, lang=None):
         # Set invoice date if not present
         if self.invoice_date is None:
-            self.invoice_date = timezone.now()
+            self.invoice_date = timezone.localdate()
             self.save()
 
         lang = lang or self.language
