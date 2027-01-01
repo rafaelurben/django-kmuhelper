@@ -1,0 +1,29 @@
+{% extends 'admin/kmuhelper/change_list.html' %}
+
+{% load kmuhelper_tags %}
+
+{% block pageinfo %}
+    <div id="pageinfo">
+        <p>
+            <b>Verwandte Seiten:</b>
+            <a href="{% url 'admin:kmuhelper_app_stock_changelist' %}">
+                <abbr title="App"><i class="fa-solid fa-desktop"></i></abbr> Lagerbestand
+            </a>
+            <a href="{% url 'admin:kmuhelper_product_changelist' %}">
+                <abbr title="Admin"><i class="fa-solid fa-key"></i></abbr> Alle Produkte
+            </a>
+            <a href="{% docs_url 'storage' %}" target="_blank">
+                <abbr title="Dokumentation"><i class="fa-solid fa-book"></i></abbr> Lagermanagement
+            </a>
+        </p>
+        {% if filtered_product %}
+            <p>
+                <b>Gefiltert nach Produkt:</b>
+                <a href="{% url 'admin:kmuhelper_product_change' filtered_product.pk %}">{{ filtered_product }}</a>
+                (Aktueller Lagerbestand: {% if filtered_product.infinite_stock %}Unendlich{% else %}{{ filtered_product.stock_current }}{% endif %})
+                &ndash;
+                <a href="{% url 'admin:kmuhelper_stocklogentry_changelist' %}">Filter entfernen</a>
+            </p>
+        {% endif %}
+    </div>
+{% endblock %}

@@ -1,4 +1,5 @@
 import logging
+from contextlib import contextmanager
 from dataclasses import dataclass, asdict
 
 from django.contrib import messages
@@ -13,6 +14,8 @@ log = logging.getLogger(__name__)
 
 
 class StockUtils:
+    DEFERRED_WARNING_ATTR = "_kmuhelper_deferred_stock_warning_product_ids"
+
     @dataclass(frozen=True)
     class StockData:
         product: "StockUtils.StockData.StockDataProduct"
@@ -46,7 +49,7 @@ class StockUtils:
     def get_stock_data(product_ids: list[int]) -> list[StockData]:
         from kmuhelper.modules.main.models import Product, OrderItem, SupplyItem
 
-        qs = Product.objects.filter(id__in=product_ids).annotate(
+        qs = Product.objects.filter(id__in=product_ids, infinite_stock=False).annotate(
             total_going=Coalesce(
                 Subquery(
                     OrderItem.objects.filter(
@@ -117,6 +120,38 @@ class StockUtils:
     def generate_admin_messages(request: HttpRequest, stock_data: list[StockData]):
         for dat in stock_data:
             StockUtils.generate_admin_message(request, dat)
+
+    @staticmethod
+    def queue_admin_messages(request: HttpRequest, product_ids):
+        deferred = getattr(request, StockUtils.DEFERRED_WARNING_ATTR, None)
+        if deferred is not None:
+            deferred.update(product_ids)
+            return
+        ids = list(product_ids)
+        if ids:
+            stock_data = StockUtils.get_stock_data(ids)
+            StockUtils.generate_admin_messages(request, stock_data)
+
+    @staticmethod
+    @contextmanager
+    def defer_admin_messages(request: HttpRequest):
+        attr = StockUtils.DEFERRED_WARNING_ATTR
+        is_outer = not hasattr(request, attr)
+        if is_outer:
+            setattr(request, attr, set())
+        try:
+            yield
+        except Exception:
+            if is_outer and hasattr(request, attr):
+                delattr(request, attr)
+            raise
+        else:
+            if is_outer:
+                product_ids = getattr(request, attr, set())
+                delattr(request, attr)
+                if product_ids:
+                    stock_data = StockUtils.get_stock_data(list(product_ids))
+                    StockUtils.generate_admin_messages(request, stock_data)
 
     @staticmethod
     def send_stock_warning(

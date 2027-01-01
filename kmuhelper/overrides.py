@@ -106,6 +106,12 @@ class CustomModelAdmin(admin.ModelAdmin):
                 del actions["wc_update"]
         return actions
 
+    def changelist_view(self, request, extra_context=None):
+        from kmuhelper.modules.main.utils import StockUtils
+
+        with StockUtils.defer_admin_messages(request):
+            return super().changelist_view(request, extra_context=extra_context)
+
     def has_module_permission(self, request):
         """Add option to hide model in default admin"""
 

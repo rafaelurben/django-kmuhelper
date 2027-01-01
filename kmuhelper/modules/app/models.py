@@ -70,8 +70,15 @@ class App_IncomingPayments(Order):
     ADMIN_ICON = "fa-solid fa-hand-holding-dollar"
 
 
+class App_StockManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(infinite_stock=False)
+
+
 class App_Stock(Product):
     IS_APP_MODEL = True
+
+    objects = App_StockManager()
 
     display_current_price = Product.display_current_price
     display_article_number = Product.display_article_number

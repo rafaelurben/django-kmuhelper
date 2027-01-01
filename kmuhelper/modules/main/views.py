@@ -39,7 +39,7 @@ def supplier_assign(request, obj):
 @require_object(Supply)
 @confirm_action(_("Lieferung einlagern"))
 def supply_add_to_stock(request, obj):
-    if obj.add_to_stock():
+    if obj.add_to_stock(user=request.user):
         messages.success(request, _("Lieferung eingelagert!"))
     else:
         messages.error(request, _("Lieferung konnte nicht eingelagert werden!"))

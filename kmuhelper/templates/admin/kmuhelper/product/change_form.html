@@ -2,6 +2,9 @@
 
 {% block object-tools-items %}
     {% if change %}
+        <li>
+            <a href="{% url 'admin:kmuhelper_stocklogentry_changelist' %}?product__id__exact={{ object_id }}">Lagerlog</a>
+        </li>
         {% if original.woocommerceid %}
             <li><a href="{% url 'kmuhelper:wc-update-product' object_id %}">Von WooCommerce importieren und ersetzen</a>
             </li>

@@ -104,6 +104,14 @@ class WCProductsAPI(WC_BaseObjectAPI):
         self._update_dependencies(db_obj, wc_obj)
 
         db_obj.save()
+        if db_obj.stock_current and not db_obj.infinite_stock:
+            models.StockLogEntry.objects.create(
+                product=db_obj,
+                stock_before=0,
+                stock_after=db_obj.stock_current,
+                delta=db_obj.stock_current,
+                reason=models.StockLogEntry.Reason.WOOCOMMERCE,
+            )
         self.log("Product created:", str(db_obj))
         return db_obj
 
