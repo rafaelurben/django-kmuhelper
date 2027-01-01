@@ -1,4 +1,5 @@
 from django.contrib import admin, messages
+from django.db import transaction
 from django.db.models import Count
 from django.urls import path, reverse
 from django.utils import timezone
@@ -1188,10 +1189,12 @@ class ProductAdmin(CustomModelAdmin):
 
     @admin.action(description=_("Lagerbestand zurücksetzen"), permissions=["change"])
     def reset_stock(self, request, queryset):
-        for product in queryset.all():
-            product.stock_current = 0
-            product.save()
-        count = queryset.count()
+        with transaction.atomic():
+            products = list(queryset.select_for_update().order_by("pk"))
+            for product in products:
+                product.stock_current = 0
+                product.save(update_fields=["stock_current"])
+        count = len(products)
         messages.success(
             request,
             ngettext(

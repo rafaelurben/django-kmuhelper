@@ -6,7 +6,7 @@ from random import randint
 import requests
 from django.contrib import admin
 from django.core.validators import RegexValidator, MinValueValidator, MaxValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.forms import ValidationError
 from django.urls import reverse
 from django.utils import timezone
@@ -566,15 +566,34 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
     def second_save(self, **kwargs):
         "This HAS to be called after all related models have been saved."
 
-        self.cached_sum = self.calc_total()
-        if self.is_shipped and (not self.is_removed_from_stock):
-            for i in self.products.through.objects.filter(order=self):
-                if i.linked_product is not None:
-                    i.linked_product.stock_current -= i.quantity
-                    i.linked_product.save()
-            self.is_removed_from_stock = True
+        previous_is_removed = self.is_removed_from_stock
+        try:
+            with transaction.atomic():
+                self.cached_sum = self.calc_total()
+                if self.is_shipped and (not self.is_removed_from_stock):
+                    updated = Order.objects.filter(pk=self.pk, is_removed_from_stock=False).update(
+                        is_removed_from_stock=True
+                    )
+                    self.is_removed_from_stock = True
+                    if updated:
+                        quantities_by_product: dict[int, int] = {}
+                        for product_id, quantity in self.products.through.objects.filter(
+                            order=self, linked_product__isnull=False
+                        ).values_list("linked_product_id", "quantity"):
+                            quantities_by_product[product_id] = (
+                                quantities_by_product.get(product_id, 0) + quantity
+                            )
+                        for product_id in sorted(quantities_by_product):
+                            quantity = quantities_by_product[product_id]
+                            if quantity:
+                                Product.objects.filter(pk=product_id).update(
+                                    stock_current=models.F("stock_current") - quantity
+                                )
 
-        super().save(**kwargs)
+                super().save(**kwargs)
+        except Exception:
+            self.is_removed_from_stock = previous_is_removed
+            raise
 
     def save(self, **kwargs):
         if not self.pk and not self.woocommerceid and self.customer:
@@ -1363,14 +1382,33 @@ class Supply(CustomModel):
         ]
 
     def add_to_stock(self):
-        if not self.is_added_to_stock:
-            for i in self.products.through.objects.filter(supply=self):
-                i.product.stock_current += i.quantity
-                i.product.save()
-            self.is_added_to_stock = True
-            self.save()
-            return True
-        return False
+        if self.is_added_to_stock:
+            return False
+
+        with transaction.atomic():
+            updated = Supply.objects.filter(pk=self.pk, is_added_to_stock=False).update(
+                is_added_to_stock=True
+            )
+            if not updated:
+                self.is_added_to_stock = True
+                return False
+
+            quantities_by_product: dict[int, int] = {}
+            for product_id, quantity in self.products.through.objects.filter(
+                supply=self
+            ).values_list("product_id", "quantity"):
+                quantities_by_product[product_id] = (
+                    quantities_by_product.get(product_id, 0) + quantity
+                )
+            for product_id in sorted(quantities_by_product):
+                quantity = quantities_by_product[product_id]
+                if quantity:
+                    Product.objects.filter(pk=product_id).update(
+                        stock_current=models.F("stock_current") + quantity
+                    )
+
+        self.is_added_to_stock = True
+        return True
 
     @admin.display(description=_("Lieferung"))
     def __str__(self):

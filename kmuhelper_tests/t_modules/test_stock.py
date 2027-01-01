@@ -1,0 +1,186 @@
+"""
+Tests for stock handling, atomic stock transitions, infinite_stock, and stock logging.
+"""
+
+from unittest.mock import patch
+
+from django.contrib.admin.sites import AdminSite
+from django.contrib.auth.models import User
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.test import RequestFactory, TestCase
+
+from kmuhelper.modules.main.admin import ProductAdmin
+from kmuhelper.modules.main.models import (
+    ContactPerson,
+    Order,
+    OrderItem,
+    PaymentReceiver,
+    Product,
+    Supply,
+    SupplyItem,
+)
+
+
+def _attach_messages(request):
+    setattr(request, "session", "session")
+    messages = FallbackStorage(request)
+    setattr(request, "_messages", messages)
+    return request
+
+
+class AtomicStockTransitionsTest(TestCase):
+    def setUp(self):
+        self.contact_person = ContactPerson.objects.create(name="X X", phone="x", email="x@x")
+        self.payment_receiver = PaymentReceiver.objects.create()
+        self.product_a = Product.objects.create(
+            article_number="A-1", name="Product A", stock_current=10, stock_target=2
+        )
+        self.product_b = Product.objects.create(
+            article_number="B-1", name="Product B", stock_current=5, stock_target=2
+        )
+        self.user = User.objects.create_user(
+            username="staff", password="<PASSWORD>", is_staff=True, is_superuser=True
+        )
+        self.factory = RequestFactory()
+        self.product_admin = ProductAdmin(Product, AdminSite())
+
+    def _create_order(self, is_shipped=True):
+        return Order.objects.create(
+            contact_person=self.contact_person,
+            payment_receiver=self.payment_receiver,
+            is_shipped=is_shipped,
+        )
+
+    def test_order_second_save_removes_stock_and_aggregates_duplicate_items(self):
+        order = self._create_order(is_shipped=True)
+        OrderItem.objects.create(order=order, linked_product=self.product_a, quantity=2)
+        OrderItem.objects.create(order=order, linked_product=self.product_a, quantity=3)
+        OrderItem.objects.create(order=order, linked_product=self.product_b, quantity=1)
+        OrderItem.objects.create(order=order, linked_product=None, quantity=4, name="Custom")
+
+        order.second_save()
+
+        self.product_a.refresh_from_db()
+        self.product_b.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(self.product_a.stock_current, 5)
+        self.assertEqual(self.product_b.stock_current, 4)
+        self.assertTrue(order.is_removed_from_stock)
+
+    def test_order_second_save_is_idempotent_with_stale_instance(self):
+        order = self._create_order(is_shipped=True)
+        OrderItem.objects.create(order=order, linked_product=self.product_a, quantity=2)
+        stale_order = Order.objects.get(pk=order.pk)
+
+        order.second_save()
+        stale_order.second_save()
+
+        self.product_a.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(self.product_a.stock_current, 8)
+        self.assertTrue(order.is_removed_from_stock)
+        self.assertTrue(stale_order.is_removed_from_stock)
+
+    def test_order_second_save_rolls_back_on_error(self):
+        order = self._create_order(is_shipped=True)
+        OrderItem.objects.create(order=order, linked_product=self.product_a, quantity=2)
+        OrderItem.objects.create(order=order, linked_product=self.product_b, quantity=3)
+
+        orig_update = Product.objects.get_queryset().__class__.update
+        call_count = 0
+
+        def flaky_update(qs, **kwargs):
+            nonlocal call_count
+            if qs.model is Product:
+                call_count += 1
+                if call_count == 2:
+                    raise RuntimeError("Simulated DB error on second product")
+            return orig_update(qs, **kwargs)
+
+        with patch.object(Product.objects.get_queryset().__class__, "update", flaky_update):
+            with self.assertRaises(RuntimeError):
+                order.second_save()
+
+        self.product_a.refresh_from_db()
+        self.product_b.refresh_from_db()
+        self.assertFalse(order.is_removed_from_stock)
+        order.refresh_from_db()
+        self.assertEqual(self.product_a.stock_current, 10)
+        self.assertEqual(self.product_b.stock_current, 5)
+        self.assertFalse(order.is_removed_from_stock)
+
+    def test_supply_add_to_stock_aggregates_and_is_idempotent(self):
+        supply = Supply.objects.create(name="Test Supply")
+        SupplyItem.objects.create(supply=supply, product=self.product_a, quantity=4)
+        SupplyItem.objects.create(supply=supply, product=self.product_a, quantity=6)
+        SupplyItem.objects.create(supply=supply, product=self.product_b, quantity=3)
+        stale_supply = Supply.objects.get(pk=supply.pk)
+
+        self.assertTrue(supply.add_to_stock())
+        self.assertFalse(supply.add_to_stock())
+        self.assertFalse(stale_supply.add_to_stock())
+
+        self.product_a.refresh_from_db()
+        self.product_b.refresh_from_db()
+        supply.refresh_from_db()
+        self.assertEqual(self.product_a.stock_current, 20)
+        self.assertEqual(self.product_b.stock_current, 8)
+        self.assertTrue(supply.is_added_to_stock)
+        self.assertTrue(stale_supply.is_added_to_stock)
+
+    def test_supply_add_to_stock_rolls_back_on_error(self):
+        supply = Supply.objects.create(name="Test Supply")
+        SupplyItem.objects.create(supply=supply, product=self.product_a, quantity=4)
+        SupplyItem.objects.create(supply=supply, product=self.product_b, quantity=3)
+
+        orig_update = Product.objects.get_queryset().__class__.update
+        call_count = 0
+
+        def flaky_update(qs, **kwargs):
+            nonlocal call_count
+            if qs.model is Product:
+                call_count += 1
+                if call_count == 2:
+                    raise RuntimeError("Simulated DB error on second product")
+            return orig_update(qs, **kwargs)
+
+        with patch.object(Product.objects.get_queryset().__class__, "update", flaky_update):
+            with self.assertRaises(RuntimeError):
+                supply.add_to_stock()
+
+        self.product_a.refresh_from_db()
+        self.product_b.refresh_from_db()
+        self.assertFalse(supply.is_added_to_stock)
+        supply.refresh_from_db()
+        self.assertEqual(self.product_a.stock_current, 10)
+        self.assertEqual(self.product_b.stock_current, 5)
+        self.assertFalse(supply.is_added_to_stock)
+
+    def test_reset_stock_action_is_atomic(self):
+        request = _attach_messages(self.factory.post("/admin/kmuhelper/product/"))
+        request.user = self.user
+
+        orig_save = Product.save
+        call_count = 0
+
+        def flaky_save(product_self, *args, **kwargs):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 2:
+                raise RuntimeError("Simulated save failure")
+            return orig_save(product_self, *args, **kwargs)
+
+        with patch.object(Product, "save", flaky_save):
+            with self.assertRaises(RuntimeError):
+                self.product_admin.reset_stock(request, Product.objects.all())
+
+        self.product_a.refresh_from_db()
+        self.product_b.refresh_from_db()
+        self.assertEqual(self.product_a.stock_current, 10)
+        self.assertEqual(self.product_b.stock_current, 5)
+
+        self.product_admin.reset_stock(request, Product.objects.all())
+        self.product_a.refresh_from_db()
+        self.product_b.refresh_from_db()
+        self.assertEqual(self.product_a.stock_current, 0)
+        self.assertEqual(self.product_b.stock_current, 0)
