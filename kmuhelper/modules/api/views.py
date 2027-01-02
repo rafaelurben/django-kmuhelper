@@ -1,18 +1,10 @@
-from datetime import date
-
 from django.db import models
 from django.http import JsonResponse
-from django.utils import timezone
-from django.views.decorators.csrf import csrf_exempt
 
 from kmuhelper.utils import package_version, python_version, formatprice
 from kmuhelper.modules.main.models import Order
-from kmuhelper.modules.api.constants import ENDPOINT_NOT_FOUND, SUCCESSFULLY_CHANGED
-from kmuhelper.modules.api.decorators import (
-    require_object,
-    api_read,
-    api_write,
-)
+from kmuhelper.modules.api.constants import ENDPOINT_NOT_FOUND
+from kmuhelper.modules.api.decorators import api_read
 
 #####
 
@@ -77,37 +69,3 @@ def orders_unpaid(request):
         }
     }
     return JsonResponse(context)
-
-
-@csrf_exempt
-@api_write(["change_order"])
-@require_object(Order)
-def orders_set_paid(request, obj):
-    """Set an order as paid"""
-
-    paid_on_raw = request.POST.get("paid_on")
-    paid_on_val = None
-    if paid_on_raw:
-        try:
-            paid_on_val = date.fromisoformat(paid_on_raw)
-        except ValueError:
-            return JsonResponse({"error": "Invalid paid_on date format"}, status=400)
-
-    paid_amount_raw = request.POST.get("paid_amount")
-    paid_amount_val = None
-    if paid_amount_raw not in (None, ""):
-        try:
-            paid_amount_val = float(paid_amount_raw)
-        except ValueError:
-            return JsonResponse({"error": "Invalid paid_amount value"}, status=400)
-
-    if not obj.is_paid:
-        obj.is_paid = True
-        if obj.paid_on is None:
-            obj.paid_on = paid_on_val or timezone.localdate()
-        if obj.paid_amount is None:
-            obj.paid_amount = paid_amount_val if paid_amount_val is not None else obj.cached_sum
-        if obj.is_shipped and obj.status == "pending":
-            obj.status = "completed"
-        obj.save()
-    return SUCCESSFULLY_CHANGED

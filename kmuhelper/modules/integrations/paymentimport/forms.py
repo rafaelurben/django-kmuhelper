@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.core.validators import FileExtensionValidator
 from django.db import transaction
 from django.shortcuts import redirect, reverse
-from django.utils.translation import gettext_lazy, gettext
+from django.utils.translation import gettext_lazy, gettext, ngettext
 
 from kmuhelper.modules.integrations.paymentimport.models import (
     PaymentImport,
@@ -82,6 +82,9 @@ class CamtUploadForm(forms.Form):
             )
             return redirect(reverse("admin:kmuhelper_paymentimport_change", args=[dbentry.pk]))
 
+        uploaded_file = self.cleaned_data.get("file")
+        file_name = (uploaded_file.name or "")[:255] if uploaded_file else ""
+
         log(
             f"Start processing ({statement.version}) - "
             f"Message id: '{statement.msgid}' - Creation date: '{statement.creationdate}'"
@@ -91,6 +94,9 @@ class CamtUploadForm(forms.Form):
             dbentry = PaymentImport.objects.create(
                 data_msgid=statement.msgid,
                 data_creationdate=statement.creationdate,
+                file_format=statement.file_format,
+                file_version=statement.version,
+                file_name=file_name,
             )
 
             entry_objects = []
@@ -115,5 +121,18 @@ class CamtUploadForm(forms.Form):
             if entry_objects:
                 PaymentImportEntry.objects.bulk_create(entry_objects)
 
-        messages.success(request, _("Zahlungsimport wurde erfolgreich importiert!"))
+            auto_count = dbentry.auto_process_entries()
+
+        if auto_count:
+            messages.success(
+                request,
+                ngettext(
+                    "Zahlungsimport wurde erfolgreich importiert! (%d Eintrag automatisch zugeordnet)",
+                    "Zahlungsimport wurde erfolgreich importiert! (%d Einträge automatisch zugeordnet)",
+                    auto_count,
+                )
+                % auto_count,
+            )
+        else:
+            messages.success(request, _("Zahlungsimport wurde erfolgreich importiert!"))
         return redirect(reverse("admin:kmuhelper_paymentimport_process", args=[dbentry.pk]))

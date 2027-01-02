@@ -12,7 +12,9 @@
         <th>
             <abbr title="Hier klicken, um die Bestellung als bezahlt zu markieren">
                 <a class="button markpaid{% if order.is_paid %} success{% endif %}"
-                   data-url="{% url 'kmuhelper:api-orders-set-paid' order.pk %}"
+                   data-url="{% url 'admin:kmuhelper_paymentimport_mark_paid' original.pk %}"
+                   data-entry-id="{{ payment.pk }}"
+                   data-order-id="{{ order.pk }}"
                    {% if payment.valuedate %}data-paid-on="{{ payment.valuedate|date:'Y-m-d' }}"{% endif %}
                    {% if payment.currency == 'CHF' %}data-paid-amount="{{ payment.amount|unlocalize }}"{% endif %}
                    rel="noopener noreferrer">

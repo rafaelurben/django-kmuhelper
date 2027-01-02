@@ -875,6 +875,24 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
 
         return False
 
+    def mark_as_paid(self, *, paid_on=None, paid_amount=None) -> bool:
+        """Mark this order as paid, populating paid_on and paid_amount if unset.
+
+        Returns True if the order was updated, or False if it was already marked as paid.
+        """
+        if self.is_paid:
+            return False
+
+        self.is_paid = True
+        if self.paid_on is None:
+            self.paid_on = paid_on or timezone.localdate()
+        if self.paid_amount is None:
+            self.paid_amount = paid_amount if paid_amount is not None else self.cached_sum
+        if self.is_shipped and self.status == "pending":
+            self.status = "completed"
+        self.save()
+        return True
+
     @admin.display(description=_("Bestellung"))
     def __str__(self):
         return self.name()
@@ -1211,6 +1229,9 @@ class Customer(CustomModel, AddressModelMixin, WooCommerceModelMixin):
         for order in other.orders.all():
             order.customer = self
             order.save()
+
+        for entry in other.payment_import_entries.all():
+            entry.customers.add(self)
 
         if getattr(other, "linked_note", False):
             other_linked_note = other.linked_note
