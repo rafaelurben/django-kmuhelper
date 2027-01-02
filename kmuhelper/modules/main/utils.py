@@ -143,19 +143,18 @@ class StockUtils:
         is_outer = not hasattr(request, attr)
         if is_outer:
             setattr(request, attr, set())
+        succeeded = False
         try:
             yield
-        except Exception:
-            if is_outer and hasattr(request, attr):
-                delattr(request, attr)
-            raise
-
-        if is_outer:
-            product_ids = getattr(request, attr, set())
-            delattr(request, attr)
-            if product_ids:
-                stock_data = StockUtils.get_stock_data(list(product_ids))
-                StockUtils.generate_admin_messages(request, stock_data)
+            succeeded = True
+        finally:
+            if is_outer:
+                product_ids = getattr(request, attr, set())
+                if hasattr(request, attr):
+                    delattr(request, attr)
+                if succeeded and product_ids:
+                    stock_data = StockUtils.get_stock_data(list(product_ids))
+                    StockUtils.generate_admin_messages(request, stock_data)
 
     @staticmethod
     def send_stock_warning(
