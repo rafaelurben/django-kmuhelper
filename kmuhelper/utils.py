@@ -31,7 +31,7 @@ def render_error(request, status: int = 404, message: str = ""):
 
 
 def python_version():
-    return str(sys.version.split(" ")[0])
+    return str(sys.version.split(" ", maxsplit=1)[0])
 
 
 def _package_versions_pypi(project, testpypi=False, allow_prereleases=False):

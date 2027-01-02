@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from django.utils.translation import pgettext
 from reportlab.graphics import renderPDF
 from reportlab.graphics.barcode import qr
@@ -7,8 +11,10 @@ from reportlab.pdfgen.canvas import Canvas
 from reportlab.platypus import Flowable
 
 import kmuhelper.modules.main.mixins as mixins
-import kmuhelper.modules.main.models as models
 from kmuhelper.utils import formatprice
+
+if TYPE_CHECKING:
+    import kmuhelper.modules.main.models as models
 
 
 class QRInvoiceFlowable(Flowable):
@@ -178,6 +184,7 @@ class QRInvoiceFlowable(Flowable):
         return "\n".join(qrpayload)
 
     def draw_qr_invoice(self):
+        # pylint: disable=too-many-statements
         ref = self.qr_reference_number
         recv = self.payment_receiver
 

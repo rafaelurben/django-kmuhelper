@@ -5,7 +5,8 @@ Tests for stock handling, atomic stock transitions, infinite_stock, and stock lo
 from unittest.mock import patch
 
 from django.contrib.admin.sites import AdminSite
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.contrib.messages import get_messages
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.test import Client, RequestFactory, TestCase
@@ -24,6 +25,8 @@ from kmuhelper.modules.main.models import (
     SupplyItem,
 )
 from kmuhelper.modules.main.utils import StockUtils
+
+User = get_user_model()
 
 
 def _attach_messages(request):

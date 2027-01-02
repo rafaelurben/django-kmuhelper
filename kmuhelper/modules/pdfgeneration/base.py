@@ -15,6 +15,8 @@ _ = translation.gettext
 class PDFGenerator:
     def __init__(self, *args, **kwargs):
         self.elements = []
+        self.__buffer = None
+        self.__doc = None
 
     def _build_pdf(self):
         self.__buffer = BytesIO()
@@ -33,7 +35,7 @@ class PDFGenerator:
         self.__buffer.seek(0)
 
     def get_pdf(self):
-        if not hasattr(self, "__buffer"):
+        if self.__buffer is None:
             self._build_pdf()
         return self.__buffer
 

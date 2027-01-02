@@ -1,4 +1,4 @@
-from rich import print
+import rich
 
 from django import forms
 from django.contrib import messages
@@ -22,7 +22,7 @@ _ = gettext_lazy
 
 
 def log(string, *args):
-    print("[deep_pink4][KMUHelper Paymentimport][/] -", string, *args)
+    rich.print("[deep_pink4][KMUHelper Paymentimport][/] -", string, *args)
 
 
 #####

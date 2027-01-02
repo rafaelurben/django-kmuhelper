@@ -4,7 +4,7 @@ from django import forms
 from django.contrib import admin
 from django.db import models
 from django.templatetags.static import static
-from django.utils.html import mark_safe, urlize
+from django.utils.html import format_html, mark_safe, urlize
 from django.utils.translation import gettext_lazy
 from kmuhelper.modules.settings.constants import SETTINGS
 from kmuhelper.overrides import CustomModel
@@ -86,10 +86,9 @@ class SettingBase(CustomModel):
     @admin.display(description=_("Inhalt"))
     def content_display(self):
         if self.typ == "bool":
-            return mark_safe(
-                '<img src="'
-                + static(f"admin/img/icon-{'yes' if self.content_bool else 'no'}.svg")
-                + '" />'
+            return format_html(
+                '<img src="{}" />',
+                static(f"admin/img/icon-{'yes' if self.content_bool else 'no'}.svg"),
             )
         if self.typ == "url":
             return mark_safe(urlize(self.content_url))
@@ -106,7 +105,7 @@ class SettingBase(CustomModel):
     @content.setter
     def content(self, var):
         if hasattr(self, f"content_{self.typ}"):
-            return setattr(self, f"content_{self.typ}", var)
+            setattr(self, f"content_{self.typ}", var)
 
     class Meta:
         abstract = True
@@ -145,22 +144,20 @@ class Setting(SettingBase):
             "initial": self.content,
         }
 
-        if self.typ == "char":
-            return forms.CharField(**opt)
+        field_classes = {
+            "char": forms.CharField,
+            "bool": forms.BooleanField,
+            "int": forms.IntegerField,
+            "float": forms.FloatField,
+            "url": forms.URLField,
+            "email": forms.EmailField,
+            "json": forms.JSONField,
+        }
+
         if self.typ == "text":
             return forms.CharField(widget=forms.Textarea, **opt)
-        if self.typ == "bool":
-            return forms.BooleanField(**opt)
-        if self.typ == "int":
-            return forms.IntegerField(**opt)
-        if self.typ == "float":
-            return forms.FloatField(**opt)
-        if self.typ == "url":
-            return forms.URLField(**opt)
-        if self.typ == "email":
-            return forms.EmailField(**opt)
-        if self.typ == "json":
-            return forms.JSONField(**opt)
+        if self.typ in field_classes:
+            return field_classes[self.typ](**opt)
         raise ValueError("Unknown setting type! Can't get field!")
 
     @admin.display(description=_("Einstellung"))

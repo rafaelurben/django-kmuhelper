@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy, gettext
-from rich import print
+import rich
 
 from kmuhelper import settings, constants
 from kmuhelper.external.multi_email_field.fields import MultiEmailField
@@ -23,13 +23,13 @@ _ = gettext_lazy
 
 
 def log(string, *args):
-    print("[deep_pink4][KMUHelper E-Mails][/] -", string, *args)
+    rich.print("[deep_pink4][KMUHelper E-Mails][/] -", string, *args)
 
 
 #####
 
 
-def getfilepath(instance, filename):
+def getfilepath(_instance, filename):
     return "attachments/" + timezone.now().strftime("%Y-%m-%d_%H-%M-%S_") + filename
 
 
@@ -460,7 +460,7 @@ class EMailTemplate(CustomModel):
         """Use this template and replace variables"""
 
         if variables is None:
-            variables = dict()
+            variables = {}
 
         def template_parse(template_string):
             template = Template(template_string)

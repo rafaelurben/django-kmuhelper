@@ -195,6 +195,7 @@ def build_vat_sales_report(
     payment_receiver: PaymentReceiver | None = None,
 ) -> VatSalesReport:
     """Compute the VAT sales report (both product/fee summary and per-order summary)."""
+    # pylint: disable=too-many-branches
     generated_at = timezone.localtime(timezone.now())
     mode_labels = dict(ACCOUNTING_MODE_CHOICES)
     accounting_mode_label = str(mode_labels.get(accounting_mode, accounting_mode))

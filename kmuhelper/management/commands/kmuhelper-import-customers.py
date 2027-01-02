@@ -240,5 +240,5 @@ class Command(BaseCommand):
                         )
                     )
 
-        except FileNotFoundError:
-            raise CommandError("Datei nicht gefunden!")
+        except FileNotFoundError as exc:
+            raise CommandError("Datei nicht gefunden!") from exc

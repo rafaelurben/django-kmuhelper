@@ -13,9 +13,6 @@ class ProductTypeFilter(admin.SimpleListFilter):
     # Parameter for the filter that will be used in the URL query.
     parameter_name = "type"
 
-    def __init__(self, request, params, model, model_admin):
-        super(ProductTypeFilter, self).__init__(request, params, model, model_admin)
-
     def lookups(self, request, model_admin):
         return [
             ("all", _("All")),

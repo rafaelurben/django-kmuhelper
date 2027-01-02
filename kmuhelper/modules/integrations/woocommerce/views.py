@@ -11,7 +11,7 @@ from django.urls import reverse, reverse_lazy
 from django.utils.html import format_html
 from django.utils.translation import gettext_lazy, gettext
 from django.views.decorators.csrf import csrf_exempt
-from rich import print
+import rich
 
 from kmuhelper import settings
 from kmuhelper.decorators import (
@@ -41,7 +41,7 @@ _ = gettext_lazy
 
 
 def log(string, *args):
-    print("[deep_pink4][KMUHelper][/] -", string, *args)
+    rich.print("[deep_pink4][KMUHelper][/] -", string, *args)
 
 
 NOT_CONNECTED_ERRMSG = _("WooCommerce wurde scheinbar nicht richtig verbunden!")
@@ -240,7 +240,7 @@ def wc_update_product(request, obj):
         try:
             WCProductsAPI().update_object_from_api(obj)
             messages.success(request, gettext("Product '%s' updated!") % str(obj))
-        except Exception as e:
+        except Exception as e:  # pylint: disable=broad-exception-caught
             messages.error(
                 request,
                 gettext("Product '%(name)s' update failed! %(error_msg)s")
@@ -259,7 +259,7 @@ def wc_update_customer(request, obj):
         try:
             WCCustomersAPI().update_object_from_api(obj)
             messages.success(request, gettext("Customer '%s' updated!") % str(obj))
-        except Exception as e:
+        except Exception as e:  # pylint: disable=broad-exception-caught
             messages.error(
                 request,
                 gettext("Customer '%(name)s' update failed! %(error_msg)s")
@@ -278,7 +278,7 @@ def wc_update_category(request, obj):
         try:
             WCProductCategoriesAPI().update_object_from_api(obj)
             messages.success(request, gettext("Product category '%s' updated!") % str(obj))
-        except Exception as e:
+        except Exception as e:  # pylint: disable=broad-exception-caught
             messages.error(
                 request,
                 gettext("Product category '%(name)s' update failed! %(error_msg)s")
@@ -297,7 +297,7 @@ def wc_update_order(request, obj):
         try:
             WCOrdersAPI().update_object_from_api(obj)
             messages.success(request, gettext("Order '%s' updated!") % str(obj))
-        except Exception as e:
+        except Exception as e:  # pylint: disable=broad-exception-caught
             messages.error(
                 request,
                 gettext("Order '%(name)s' update failed! %(error_msg)s")
@@ -309,6 +309,7 @@ def wc_update_order(request, obj):
 @csrf_exempt
 def wc_webhooks(request):
     """Endpoint for WooCommerce webhooks"""
+    # pylint: disable=too-many-return-statements,too-many-branches
 
     # 1. Check request method
 
@@ -372,7 +373,7 @@ def wc_webhooks(request):
     secret = settings.get_db_setting("wc-webhook-secret")
 
     if secret:
-        if not ("x-wc-webhook-signature" in request.headers):
+        if "x-wc-webhook-signature" not in request.headers:
             log("[orange_red1]WooCommerce Webhook rejected (no signature)![/]")
             return JsonResponse(
                 {

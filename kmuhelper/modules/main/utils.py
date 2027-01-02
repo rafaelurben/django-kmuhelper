@@ -47,7 +47,11 @@ class StockUtils:
 
     @staticmethod
     def get_stock_data(product_ids: list[int]) -> list[StockData]:
-        from kmuhelper.modules.main.models import Product, OrderItem, SupplyItem
+        from kmuhelper.modules.main.models import (  # pylint: disable=import-outside-toplevel
+            Product,
+            OrderItem,
+            SupplyItem,
+        )
 
         qs = Product.objects.filter(id__in=product_ids, infinite_stock=False).annotate(
             total_going=Coalesce(
@@ -102,7 +106,7 @@ class StockUtils:
         if dat.stock.coming:
             stockstring += f" | {_('Eingehend')}: {dat.stock.coming}"
 
-        admin_url = reverse(f"admin:kmuhelper_product_change", args=[dat.product.id])
+        admin_url = reverse("admin:kmuhelper_product_change", args=[dat.product.id])
         admin_link = format_html('<a href="{}">{}</a>', admin_url, dat.product.name)
 
         formatdata = (admin_link, dat.product.article_number, stockstring)
@@ -139,17 +143,16 @@ class StockUtils:
         is_outer = not hasattr(request, attr)
         if is_outer:
             setattr(request, attr, set())
+        succeeded = False
         try:
             yield
-        except Exception:
-            if is_outer and hasattr(request, attr):
-                delattr(request, attr)
-            raise
-        else:
+            succeeded = True
+        finally:
             if is_outer:
                 product_ids = getattr(request, attr, set())
-                delattr(request, attr)
-                if product_ids:
+                if hasattr(request, attr):
+                    delattr(request, attr)
+                if succeeded and product_ids:
                     stock_data = StockUtils.get_stock_data(list(product_ids))
                     StockUtils.generate_admin_messages(request, stock_data)
 
@@ -160,8 +163,8 @@ class StockUtils:
         notes: str = "",
         email_receiver: str | None = None,
     ) -> bool | None:
-        from kmuhelper import settings
-        from kmuhelper.modules.emails.models import EMail
+        from kmuhelper import settings  # pylint: disable=import-outside-toplevel
+        from kmuhelper.modules.emails.models import EMail  # pylint: disable=import-outside-toplevel
 
         email_receiver = email_receiver or settings.get_db_setting("email-stock-warning-receiver")
 

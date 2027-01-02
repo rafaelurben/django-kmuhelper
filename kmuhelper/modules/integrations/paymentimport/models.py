@@ -37,6 +37,7 @@ class PaymentImport(CustomModel):
     def entrycount(self):
         if hasattr(self, "entries"):
             return self.entries.count()
+        return None
 
     @admin.display(description=_("Zahlungsimport"))
     def __str__(self):

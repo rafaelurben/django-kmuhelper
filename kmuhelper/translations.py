@@ -58,5 +58,5 @@ class Language:
         self.cur_language = translation.get_language()
         translation.activate(self.language)
 
-    def __exit__(self, type, value, traceback):
+    def __exit__(self, exc_type, exc_value, traceback):
         translation.activate(self.cur_language)

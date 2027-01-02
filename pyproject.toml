@@ -43,7 +43,7 @@ Docs = "https://rafaelurben.github.io/django-kmuhelper"
 GitHub = "https://github.com/rafaelurben/django-kmuhelper"
 Issues = "https://github.com/rafaelurben/django-kmuhelper/issues"
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "black==26.12.0",
     "pylint==4.2.1",
@@ -61,3 +61,37 @@ find = { namespaces = false }
 line-length = 100
 target-version = ['py312', 'py313']
 include = '\.pyi?$'
+
+[tool.pylint.main]
+ignore = ["migrations", ".venv", "external"]
+disable= [
+    "missing-module-docstring",
+    "missing-class-docstring",
+    "missing-function-docstring",
+    "django-not-configured",
+    "invalid-name",
+    "too-many-lines",
+    "too-many-instance-attributes",
+    "too-many-arguments",
+    "too-few-public-methods",
+    "consider-using-from-import",
+    "consider-using-f-string",
+    "consider-using-dict-items",
+    "cyclic-import",
+]
+load-plugins = ["pylint_django"]
+
+[tool.pylint.format]
+max-line-length = 150
+max-module-lines = 2000
+
+[tool.pylint.similarities]
+min-similarity-lines = 25
+
+[tool.pylint.design]
+max-branches = 15
+max-positional-arguments = 10
+max-statements = 100
+max-attributes = 15
+max-locals = 100
+max-public-methods = 40

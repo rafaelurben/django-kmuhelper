@@ -4,7 +4,6 @@ from django.conf import settings as djangoconfig
 from django.core.exceptions import ObjectDoesNotExist
 
 from kmuhelper.modules.settings.models import Setting, SettingHidden
-from kmuhelper.modules.settings.constants import SETTINGS, SECRET_SETTINGS
 
 DEBUG = djangoconfig.DEBUG
 AUTH_USER_MODEL = djangoconfig.AUTH_USER_MODEL

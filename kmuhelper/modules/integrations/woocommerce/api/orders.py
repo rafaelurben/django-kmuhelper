@@ -82,10 +82,10 @@ class WCOrdersAPI(WC_BaseObjectAPI):
         db_obj = models.Order.objects.create(
             woocommerceid=wc_obj["id"],
             status=wc_obj["status"],
-            is_shipped=(True if wc_obj["status"] == "completed" else False),
-            is_removed_from_stock=(True if wc_obj["status"] == "completed" else False),
+            is_shipped=wc_obj["status"] == "completed",
+            is_removed_from_stock=wc_obj["status"] == "completed",
             payment_method=wc_obj["payment_method"],
-            is_paid=(True if wc_obj["date_paid"] else False),
+            is_paid=bool(wc_obj["date_paid"]),
             paid_on=_parse_wc_date(wc_obj["date_paid"]),
             customer_note=wc_obj["customer_note"],
             order_key=wc_obj["order_key"],

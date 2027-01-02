@@ -29,7 +29,7 @@ def test_wc_url(url: str) -> bool:
     """Test if a URL is a WooCommerce store"""
 
     try:
-        response = requests.get(url.rstrip("/") + "/wp-json/wc/v3")
+        response = requests.get(url.rstrip("/") + "/wp-json/wc/v3", timeout=5)
         response.raise_for_status()
     except requests.exceptions.RequestException:
         return False
