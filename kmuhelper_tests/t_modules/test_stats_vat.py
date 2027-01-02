@@ -16,7 +16,10 @@ from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from kmuhelper.modules.api.models import ApiKey
+from kmuhelper.modules.integrations.paymentimport.models import (
+    PaymentImport,
+    PaymentImportEntry,
+)
 from kmuhelper.modules.integrations.woocommerce.api.orders import WCOrdersAPI
 from kmuhelper.modules.main.admin import OrderAdmin
 from kmuhelper.modules.main.models import (
@@ -142,8 +145,7 @@ class VatSalesReportTest(TestCase):
         self.assertEqual(order.paid_on, timezone.localdate())
         self.assertEqual(order.paid_amount, order.cached_sum)
 
-    def test_api_orders_set_paid_accepts_and_defaults_paid_fields(self):
-        api_key = ApiKey.objects.create(name="test", user=self.user)
+    def test_paymentimport_mark_paid_accepts_and_defaults_paid_fields(self):
         order1 = self._create_order(
             items=[
                 {"article_number": "A1", "name": "Prod", "product_price": 100.0, "vat_rate": 8.1}
@@ -160,12 +162,31 @@ class VatSalesReportTest(TestCase):
             paid_on=None,
             paid_amount=None,
         )
+        payment_import = PaymentImport.objects.create(
+            data_msgid="VAT-MARK-PAID-1",
+            data_creationdate=timezone.now(),
+        )
+        entry1 = PaymentImportEntry.objects.create(
+            parent=payment_import,
+            amount=105.95,
+            currency="CHF",
+        )
+        entry2 = PaymentImportEntry.objects.create(
+            parent=payment_import,
+            amount=54.05,
+            currency="CHF",
+        )
+        mark_paid_url = reverse("admin:kmuhelper_paymentimport_mark_paid", args=[payment_import.pk])
 
         # With explicit paid_on and paid_amount (PaymentImport flow)
         resp1 = self.client.post(
-            reverse("kmuhelper:api-orders-set-paid", args=[order1.pk]),
-            {"paid_on": "2026-03-10", "paid_amount": "105.95"},
-            HTTP_AUTHORIZATION=f"Token {api_key.key}",
+            mark_paid_url,
+            {
+                "entry_id": entry1.pk,
+                "order_id": order1.pk,
+                "paid_on": "2026-03-10",
+                "paid_amount": "105.95",
+            },
         )
         self.assertEqual(resp1.status_code, 200)
         order1.refresh_from_db()
@@ -175,8 +196,8 @@ class VatSalesReportTest(TestCase):
 
         # Without explicit params (fallback to today & cached_sum)
         resp2 = self.client.post(
-            reverse("kmuhelper:api-orders-set-paid", args=[order2.pk]),
-            HTTP_AUTHORIZATION=f"Token {api_key.key}",
+            mark_paid_url,
+            {"entry_id": entry2.pk, "order_id": order2.pk},
         )
         self.assertEqual(resp2.status_code, 200)
         order2.refresh_from_db()
@@ -186,9 +207,8 @@ class VatSalesReportTest(TestCase):
 
         # Invalid date format rejected
         resp3 = self.client.post(
-            reverse("kmuhelper:api-orders-set-paid", args=[order2.pk]),
-            {"paid_on": "not-a-date"},
-            HTTP_AUTHORIZATION=f"Token {api_key.key}",
+            mark_paid_url,
+            {"entry_id": entry2.pk, "order_id": order2.pk, "paid_on": "not-a-date"},
         )
         self.assertEqual(resp3.status_code, 400)
 

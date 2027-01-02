@@ -1,7 +1,7 @@
 {% extends "admin/kmuhelper/base_site.html" %}
 {% load static %}
 
-{% block title %}Aktion bestätigen | KMUHelper{% endblock %}
+{% block title %}Zahlungsimport verarbeiten | KMUHelper{% endblock %}
 
 {% block breadcrumbs %}
     <ol id="breadcrumbs" class="breadcrumbs">
@@ -47,6 +47,66 @@
             pointer-events: none;
         }
 
+        .entry-actions {
+            margin-top: 8px;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+
+        a.ignore-entry {
+            padding: 4px 8px;
+            background-color: var(--button-bg);
+            cursor: pointer;
+        }
+
+        a.ignore-entry.ignored {
+            background-color: #666;
+        }
+
+        .entry-status-badge {
+            display: inline-block;
+            margin-left: 8px;
+            padding: 1px 6px;
+            border-radius: 3px;
+            font-size: 0.85em;
+            font-weight: normal;
+        }
+
+        .entry-status-badge:empty {
+            display: none;
+        }
+
+        .entry-status-badge.status-auto_matched,
+        .entry-status-badge.status-manual_matched {
+            background-color: #006b1b;
+            color: #fff;
+        }
+
+        .entry-status-badge.status-ignored {
+            background-color: #666;
+            color: #fff;
+        }
+
+        .notes-section {
+            margin-bottom: 16px;
+        }
+
+        .notes-section textarea {
+            display: block;
+            width: 100%;
+            max-width: 720px;
+            margin-top: 6px;
+            margin-bottom: 8px;
+        }
+
+        .form-actions {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
         th {
             vertical-align: bottom;
         }
@@ -66,17 +126,13 @@
     <h3>Infos</h3>
 
     <p>
-        Auf dieser Seite können die einzelnen Einträge des Zahlungsimports unter die Lupe genommen werden und bei Bedarf
-        die
-        zugehörigen Bestellungen als bezahlt markiert werden.
+        Auf dieser Seite können die einzelnen Einträge des Zahlungsimports geprüft und verarbeitet werden.
         <br>
-        Klicken auf "Bezahlt" markiert die Bestellung im Hintergrund als bezahlt. Die Bestellung wird direkt
-        aktualisiert
-        und gespeichert - bei Erfolg wird der Knopf grün.
+        Eindeutige Zahlungen ohne Duplikate werden bereits beim Import automatisch zugeordnet und als bezahlt markiert.
         <br>
-        Das Neuladen der Seite kann unter Umständen komische Auswirkungen auf die Auflistung dieser
-        Zahlungen haben. Deshalb sollte, um Fehler zu vermeiden,
-        <strong>der ganze Import auf einmal verarbeitet werden!</strong>
+        Klicken auf "Bezahlt" markiert die Bestellung im Hintergrund als bezahlt und verknüpft sie mit dem Eintrag -
+        bei Erfolg wird der Knopf überall auf dieser Seite grün. Nicht relevante oder doppelte Einträge können
+        ignoriert werden. Die Seite kann jederzeit neu geladen werden.
     </p>
 
     <h3>Nützliche Adminseiten</h3>
@@ -100,6 +156,16 @@
     <br>
 
     <div>
+        {% if data.processed %}
+            <details>
+                <summary>Bereits verarbeitete Zahlungen ({{ data.processed|length }})</summary>
+                <div>
+                    {% for entry in data.processed %}
+                        {% include 'admin/kmuhelper/paymentimport/includes/process_entry.html' with entry=entry closed=True %}
+                    {% endfor %}
+                </div>
+            </details>
+        {% endif %}
         {% if data.unknown %}
             <details>
                 <summary>Unbekannte Zahlungen ({{ data.unknown|length }})</summary>
@@ -157,41 +223,108 @@
 
     <form method="POST">
         {% csrf_token %}
+        <div class="notes-section">
+            <label for="id_notes"><strong>Notizen:</strong></label>
+            <textarea id="id_notes" name="notes" rows="4">{{ original.notes }}</textarea>
+        </div>
         <p>Um die Verarbeitung abzuschliessen, bitte hier klicken:</p>
-        {% if not original.is_processed %}
-            <input type="submit" value="Als verarbeitet markieren"/>
-        {% else %}
-            <input type="submit" value="Zurück"/>
-        {% endif %}
+        <div class="form-actions">
+            <button type="submit" name="action" value="save_notes" class="button">Notizen speichern</button>
+            {% if not original.is_processed %}
+                <input type="submit" value="Als verarbeitet markieren"/>
+            {% else %}
+                <input type="submit" value="Speichern &amp; Zurück"/>
+            {% endif %}
+        </div>
     </form>
 
     <script src="{% static 'admin/js/vendor/jquery/jquery.js' %}"></script>
     <script src="{% static 'admin/js/jquery.init.js' %}"></script>
     <script type="text/javascript">
-        $ = window.django.jQuery
+        $ = window.django.jQuery;
 
-        $('a.markpaid:not(.success)').click(event => {
-            let url = event.target.getAttribute('data-url');
-            let payload = {};
-            if (event.target.dataset.paidOn) {
-                payload.paid_on = event.target.dataset.paidOn;
+        function getCsrfToken() {
+            return $('input[name="csrfmiddlewaretoken"]').first().val();
+        }
+
+        function updateEntryBadge(entryId, status, statusDisplay) {
+            let $entry = $(`details.entry[data-entry-id="${entryId}"]`);
+            let $badge = $entry.children('summary').find('.entry-status-badge');
+            $badge.removeClass('status-unprocessed status-auto_matched status-manual_matched status-ignored');
+            $badge.addClass(`status-${status}`);
+            $badge.text(status === 'unprocessed' ? '' : statusDisplay);
+        }
+
+        $(document).on('click', 'a.markpaid:not(.success)', event => {
+            event.preventDefault();
+            let button = event.currentTarget;
+            if (button.getAttribute('disabled')) {
+                return;
             }
-            if (event.target.dataset.paidAmount) {
-                payload.paid_amount = event.target.dataset.paidAmount;
+            let url = button.getAttribute('data-url');
+            let payload = {
+                entry_id: button.dataset.entryId,
+                order_id: button.dataset.orderId,
+            };
+            if (button.dataset.paidOn) {
+                payload.paid_on = button.dataset.paidOn;
             }
-            event.target.setAttribute('disabled', 'true')
-            $.post(
-                url,
-                payload,
-                (data, status) => {
-                    console.log("Request success: Data: ", data, "\nStatus: ", status);
-                    event.target.classList.add('success');
-                    event.target.removeAttribute('disabled');
-                    $(event.target).off("click");
+            if (button.dataset.paidAmount) {
+                payload.paid_amount = button.dataset.paidAmount;
+            }
+            button.setAttribute('disabled', 'true');
+            $.ajax({
+                url: url,
+                method: 'POST',
+                headers: {'X-CSRFToken': getCsrfToken()},
+                data: payload,
+            }).done(data => {
+                let $matchingButtons = $(`a.markpaid[data-order-id="${data.order_id}"]`);
+                $matchingButtons.addClass('success').removeAttr('disabled');
+                updateEntryBadge(data.entry_id, data.status, data.status_display);
+                $(`a.ignore-entry[data-entry-id="${data.entry_id}"]`).hide();
+            }).fail(response => {
+                console.error("Request failed: Response: ", response);
+                button.removeAttribute('disabled');
+                let msg = (response.responseJSON && response.responseJSON.error) || response.statusText || 'Unbekannter Fehler';
+                alert('Fehler beim Markieren als bezahlt: ' + msg);
+            });
+        });
+
+        $(document).on('click', 'a.ignore-entry', event => {
+            event.preventDefault();
+            let button = event.currentTarget;
+            if (button.getAttribute('disabled')) {
+                return;
+            }
+            let url = button.getAttribute('data-url');
+            let nextStatus = button.dataset.nextStatus;
+            button.setAttribute('disabled', 'true');
+            $.ajax({
+                url: url,
+                method: 'POST',
+                headers: {'X-CSRFToken': getCsrfToken()},
+                data: {
+                    entry_id: button.dataset.entryId,
+                    status: nextStatus,
                 },
-            ).fail(response => {
-                console.log("Request failed: Response: ", response);
-                event.target.removeAttribute('disabled');
+            }).done(data => {
+                button.removeAttribute('disabled');
+                updateEntryBadge(data.entry_id, data.status, data.status_display);
+                if (data.status === 'ignored') {
+                    button.dataset.nextStatus = 'unprocessed';
+                    button.classList.add('ignored');
+                    button.textContent = 'Ignorieren aufheben';
+                } else {
+                    button.dataset.nextStatus = 'ignored';
+                    button.classList.remove('ignored');
+                    button.textContent = 'Ignorieren';
+                }
+            }).fail(response => {
+                console.error("Request failed: Response: ", response);
+                button.removeAttribute('disabled');
+                let msg = (response.responseJSON && response.responseJSON.error) || response.statusText || 'Unbekannter Fehler';
+                alert('Fehler beim Aktualisieren des Status: ' + msg);
             });
         });
     </script>

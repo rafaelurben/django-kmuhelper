@@ -3,7 +3,7 @@ from django.db import transaction
 from django.db.models import Count
 from django.urls import path, reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from django.utils.translation import gettext_lazy, ngettext
 
 from kmuhelper import constants
@@ -331,6 +331,11 @@ class OrderAdmin(CustomModelAdmin):
                         "fields": [
                             ("display_total_breakdown", "display_payment_conditions"),
                             ("paid_on", "paid_amount", "is_paid"),
+                            *(
+                                ["display_payment_imports"]
+                                if obj.payment_import_entries.exists()
+                                else []
+                            ),
                         ]
                     },
                 ),
@@ -399,7 +404,26 @@ class OrderAdmin(CustomModelAdmin):
         "display_total_breakdown",
         "display_payment_conditions",
         "display_woocommerce_id",
+        "display_payment_imports",
     )
+
+    @admin.display(description=_("Zahlungsimporte"))
+    def display_payment_imports(self, obj):
+        entries = list(obj.payment_import_entries.select_related("parent").all())
+        if not entries:
+            return "-"
+        return format_html_join(
+            ", ",
+            '<a href="{}">#{} ({})</a>',
+            (
+                (
+                    reverse("admin:kmuhelper_paymentimport_change", args=[entry.parent_id]),
+                    entry.parent.pkfill(),
+                    entry.get_status_display(),
+                )
+                for entry in entries
+            ),
+        )
 
     def get_additional_readonly_fields(self, request, obj=None):
         fields = []
@@ -433,18 +457,10 @@ class OrderAdmin(CustomModelAdmin):
         successcount = 0
         errorcount = 0
         for order in queryset.all():
-            if order.is_paid:
-                errorcount += 1
-            else:
-                order.is_paid = True
-                if order.paid_on is None:
-                    order.paid_on = timezone.localdate()
-                if order.paid_amount is None:
-                    order.paid_amount = order.cached_sum
-                if order.is_shipped:
-                    order.status = "completed"
-                order.save()
+            if order.mark_as_paid():
                 successcount += 1
+            else:
+                errorcount += 1
 
         if successcount:
             messages.success(

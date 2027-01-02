@@ -1,12 +1,43 @@
-<details class="entry"{% if not closed %} open{% endif %}>
+<details class="entry" data-entry-id="{{ entry.payment.pk }}"{% if not closed %} open{% endif %}>
     <summary>
         {% if entry.id %}ID #{{ entry.id }} - {% endif %}Ref {{ entry.payment.ref }}
+        <span class="entry-status-badge status-{{ entry.payment.status }}">{% if entry.payment.is_processed %}{{ entry.payment.get_status_display }}{% endif %}</span>
     </summary>
     <div>
         {% if entry.order %}
             {% include 'admin/kmuhelper/paymentimport/includes/process_table_order_payment.html' with order=entry.order payment=entry.payment %}
         {% else %}
             {% include 'admin/kmuhelper/paymentimport/includes/process_table_payment.html' with payment=entry.payment %}
+            {% if entry.orders %}
+                <details open>
+                    <summary>Verknüpfte Bestellungen ({{ entry.orders|length }})</summary>
+                    <div>
+                        {% for order in entry.orders %}
+                            {% include 'admin/kmuhelper/paymentimport/includes/process_table_order.html' with order=order payment=entry.payment %}
+                        {% endfor %}
+                    </div>
+                </details>
+            {% endif %}
+        {% endif %}
+
+        {% if entry.payment.status == 'unprocessed' %}
+            <div class="entry-actions">
+                <a class="button ignore-entry"
+                   data-url="{% url 'admin:kmuhelper_paymentimport_set_status' original.pk %}"
+                   data-entry-id="{{ entry.payment.pk }}"
+                   data-next-status="ignored">
+                    Ignorieren
+                </a>
+            </div>
+        {% elif entry.payment.status == 'ignored' %}
+            <div class="entry-actions">
+                <a class="button ignore-entry ignored"
+                   data-url="{% url 'admin:kmuhelper_paymentimport_set_status' original.pk %}"
+                   data-entry-id="{{ entry.payment.pk }}"
+                   data-next-status="unprocessed">
+                    Ignorieren aufheben
+                </a>
+            </div>
         {% endif %}
 
         {% if entry.samecustomerorders and entry.order.customer %}
@@ -21,7 +52,7 @@
                 </summary>
                 <div>
                     {% for order in entry.samecustomerorders %}
-                        {% include 'admin/kmuhelper/paymentimport/includes/process_table_order.html' with order=order %}
+                        {% include 'admin/kmuhelper/paymentimport/includes/process_table_order.html' with order=order payment=entry.payment %}
                     {% endfor %}
                 </div>
             </details>

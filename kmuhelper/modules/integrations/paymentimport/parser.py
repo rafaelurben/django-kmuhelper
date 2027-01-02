@@ -51,6 +51,7 @@ class ParsedCamtStatement:
     msgid: str
     creationdate: str
     entries: list[ParsedCamtEntry]
+    file_format: str = "xml"
 
 
 def _extract_namespace(tag: str) -> str:
