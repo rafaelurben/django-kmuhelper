@@ -28,13 +28,13 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: |
-          uv sync --locked
+          uv sync --locked --no-build
       - name: Check code formatting with black
         run: |
-          uv run --locked python -m black --check .
+          uv run --locked --no-build python -m black --check .
       - name: Check code linting with pylint
         run: |
-          uv run --locked python -m pylint .
+          uv run --locked --no-build python -m pylint .
 
   codeql:
     name: CodeQL Analysis
@@ -94,13 +94,13 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: |
-          uv sync --locked
+          uv sync --locked --no-build
       - name: Run Tests with coverage
         run: |
-          uv run --locked coverage run --source="kmuhelper" runtests.py
+          uv run --locked --no-build coverage run --source="kmuhelper" runtests.py
       - name: Export coverage report
         run: |
-          uv run --locked coverage xml -o coverage.xml
+          uv run --locked --no-build coverage xml -o coverage.xml
       - name: Upload coverage results as artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.python-version == '3.14' }} # only upload once
