@@ -1151,7 +1151,7 @@ class Customer(CustomModel, AddressModelMixin, WooCommerceModelMixin):
     @admin.display(description=_("Avatar"), ordering="avatar_url")
     def avatar(self):
         if self.avatar_url:
-            return mark_safe('<img src="' + self.avatar_url + '" width="50px">')
+            return format_html('<img src="{}" width="50px">', self.avatar_url)
         return ""
 
     @admin.display(description=_("Kunde"))

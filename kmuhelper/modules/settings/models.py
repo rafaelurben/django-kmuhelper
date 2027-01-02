@@ -4,7 +4,7 @@ from django import forms
 from django.contrib import admin
 from django.db import models
 from django.templatetags.static import static
-from django.utils.html import mark_safe, urlize
+from django.utils.html import format_html, mark_safe, urlize
 from django.utils.translation import gettext_lazy
 from kmuhelper.modules.settings.constants import SETTINGS
 from kmuhelper.overrides import CustomModel
@@ -86,10 +86,9 @@ class SettingBase(CustomModel):
     @admin.display(description=_("Inhalt"))
     def content_display(self):
         if self.typ == "bool":
-            return mark_safe(
-                '<img src="'
-                + static(f"admin/img/icon-{'yes' if self.content_bool else 'no'}.svg")
-                + '" />'
+            return format_html(
+                '<img src="{}" />',
+                static(f"admin/img/icon-{'yes' if self.content_bool else 'no'}.svg"),
             )
         if self.typ == "url":
             return mark_safe(urlize(self.content_url))
