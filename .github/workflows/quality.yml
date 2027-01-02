@@ -28,7 +28,7 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: |
-          uv sync --all-extras --locked
+          uv sync --locked
       - name: Check code formatting with black
         run: |
           uv run --locked python -m black --check .
@@ -94,7 +94,7 @@ jobs:
           enable-cache: true
       - name: Install dependencies
         run: |
-          uv sync --all-extras --locked
+          uv sync --locked
       - name: Run Tests with coverage
         run: |
           uv run --locked coverage run --source="kmuhelper" runtests.py
