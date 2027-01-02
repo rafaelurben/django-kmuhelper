@@ -101,7 +101,7 @@ def email_view(request, obj):
 @require_all_kmuhelper_perms(["download_attachment"])
 @require_object(Attachment)
 def attachment_download(request, obj):
-    download = not "preview" in request.GET
+    download = "preview" not in request.GET
     try:
         return obj.get_file_response(download=download)
     except FileNotFoundError:
