@@ -5,7 +5,7 @@ Tests custom admin URLs to check for unexpected 500 errors caused by mistakes in
 import logging
 
 from django.conf import settings
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.test import Client, TestCase
 from django.utils import timezone
 
@@ -23,6 +23,7 @@ from kmuhelper.modules.main.models import (
 )
 
 logger = logging.getLogger(__name__)
+User = get_user_model()
 
 
 def _create_test_order():

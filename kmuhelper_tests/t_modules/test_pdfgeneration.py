@@ -2,13 +2,15 @@ import datetime
 
 from django.conf import settings
 from django.contrib.admin.models import LogEntry, CHANGE
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.test import TestCase, Client
 from django.urls import reverse
 from reportlab import rl_config
 
 from kmuhelper.modules.main.models import ContactPerson, PaymentReceiver, Order
 from kmuhelper.modules.pdfgeneration.swiss_qr_invoice import QRInvoiceFlowable
+
+User = get_user_model()
 
 EXPECTED_PAYLOAD = """SPC
 0200
@@ -48,7 +50,10 @@ class OrderPdfGenerationTest(TestCase):
     def setUp(self):
         self.contact_person = ContactPerson.objects.create(name="X X", phone="x", email="x@x")
         self.payment_receiver = PaymentReceiver.objects.create(
-            logourl="https://raw.githubusercontent.com/rafaelurben/django-kmuhelper/refs/heads/main/kmuhelper/static/kmuhelper/images/icons/icon-144x144.png"
+            logourl=(
+                "https://raw.githubusercontent.com/rafaelurben/django-kmuhelper/"
+                "refs/heads/main/kmuhelper/static/kmuhelper/images/icons/icon-144x144.png"
+            )
         )
 
         # Create a test user with appropriate permissions

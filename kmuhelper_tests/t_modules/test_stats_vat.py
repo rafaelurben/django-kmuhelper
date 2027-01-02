@@ -9,7 +9,8 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.contrib.admin.sites import AdminSite
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
@@ -32,6 +33,8 @@ from kmuhelper.modules.stats.forms import (
 )
 from kmuhelper.modules.stats.vat_export import build_vat_sales_xlsx
 from kmuhelper.modules.stats.vat_report import build_vat_sales_report
+
+User = get_user_model()
 
 
 class VatSalesReportTest(TestCase):

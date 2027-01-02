@@ -475,7 +475,7 @@ class _PDFOrderHeader(Flowable):
 
         t1t = c.beginText(12 * mm, 46 * mm)  # Title
         t1t.setFont("Helvetica", 8)
-        maxlen = max([len(title) for title, _ in block1])
+        maxlen = max(len(title) for title, _ in block1)
         t1d = c.beginText((16 + maxlen * 1.35) * mm, 46 * mm)  # Data
         t1d.setFont("Helvetica", 8)
 

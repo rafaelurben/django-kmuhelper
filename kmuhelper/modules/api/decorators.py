@@ -21,7 +21,7 @@ def _is_valid_uuid(val):
         return False
 
 
-def protected(read=False, write=False, perms_required=[]):
+def protected(read=False, write=False, perms_required=None):
     """Decorator: Protect an api view from unauthorized access."""
 
     def decorator(function):
@@ -29,12 +29,14 @@ def protected(read=False, write=False, perms_required=[]):
         def wrap(request, *args, **kwargs):
             apikey = request.GET.get("apikey", None)
 
-            if isinstance(perms_required, str):
+            if perms_required is None:
+                perms = []
+            elif isinstance(perms_required, str):
                 perms = [perms_required]
             else:
                 perms = perms_required
 
-            perms = [f"kmuhelper.{perm}" if not "." in perm else perm for perm in perms]
+            perms = [f"kmuhelper.{perm}" if "." not in perm else perm for perm in perms]
 
             if apikey:
                 if _is_valid_uuid(apikey) and ApiKey.objects.filter(key=apikey).exists():
@@ -67,17 +69,17 @@ def protected(read=False, write=False, perms_required=[]):
 # Shortcuts
 
 
-def api_read(perms_required=[]):
+def api_read(perms_required=None):
     """Decorator: Requires a read api key or a logged in user to access this view"""
     return protected(read=True, write=False, perms_required=perms_required)
 
 
-def api_write(perms_required=[]):
+def api_write(perms_required=None):
     """Decorator: Requires a write api key or a logged in user to access this view"""
     return protected(read=False, write=True, perms_required=perms_required)
 
 
-def api_readwrite(perms_required=[]):
+def api_readwrite(perms_required=None):
     """Decorator: Requires a read/write api key or a logged in user to access this view"""
     return protected(read=True, write=True, perms_required=perms_required)
 

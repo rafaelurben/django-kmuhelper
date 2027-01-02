@@ -14,9 +14,6 @@ class WooCommerceStateFilter(admin.SimpleListFilter):
     # Parameter for the filter that will be used in the URL query.
     parameter_name = "wc_state"
 
-    def __init__(self, request, params, model, model_admin):
-        super(WooCommerceStateFilter, self).__init__(request, params, model, model_admin)
-
     def lookups(self, request, model_admin):
         return [
             ("all", _("All")),

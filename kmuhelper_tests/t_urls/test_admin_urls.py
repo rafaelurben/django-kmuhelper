@@ -6,7 +6,8 @@ import logging
 
 from django.conf import settings
 from django.contrib.admin.models import ADDITION
-from django.contrib.auth.models import Permission, User
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import Client, TestCase
 from django.utils import timezone
 
@@ -33,6 +34,7 @@ from kmuhelper.modules.main.models import (
 from kmuhelper.modules.settings.models import Setting
 
 logger = logging.getLogger(__name__)
+User = get_user_model()
 
 
 class AdminURLTests(TestCase):
@@ -50,7 +52,7 @@ class AdminURLTests(TestCase):
     def _require_successful_get(self, url):
         """Checks that a GET request to a given URL is successful and returns the request object."""
         response = self.client.get(url)
-        logger.info(f"Checking GET to %s", url)
+        logger.info("Checking GET to %s", url)
         self.assertEqual(response.status_code, 200, msg=f"Couldn't open {url}")
         return response
 

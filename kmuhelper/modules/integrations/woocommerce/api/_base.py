@@ -1,9 +1,10 @@
 import abc
 
+import rich
 from django.contrib import messages
+from django.db import models
 from django.http import HttpRequest
 from django.utils.translation import ngettext
-from rich import print
 from rich.progress import Progress
 from woocommerce import API as WCAPI
 
@@ -28,13 +29,13 @@ class WC_BaseAPI(abc.ABC):
     LOG_PREFIX = NotImplemented
 
     def log(self, string, *args):
-        print(self.LOG_PREFIX, string, *args)
+        rich.print(self.LOG_PREFIX, string, *args)
 
 
 class WC_BaseObjectAPI(WC_BaseAPI, abc.ABC):
     """Base CRUD class for WC API"""
 
-    MODEL = NotImplemented
+    MODEL: type[models.Model]
     WC_OBJ_DOES_NOT_EXIST_CODE = NotImplemented
     WC_API_BASEURL = NotImplemented
 
@@ -61,7 +62,7 @@ class WC_BaseObjectAPI(WC_BaseAPI, abc.ABC):
 
         raise NotImplementedError()
 
-    def delete_object_from_data(self, db_obj, wc_obj: dict):
+    def delete_object_from_data(self, db_obj, wc_obj: dict):  # pylint: disable=unused-argument
         """Mark an existing object as deleted
 
         Should be overridden by subclasses if there are dependencies that need to be removed.
@@ -93,7 +94,7 @@ class WC_BaseObjectAPI(WC_BaseAPI, abc.ABC):
 
         try:
             self.update_object_from_data(db_object, wc_obj)
-        except Exception as e:
+        except Exception as e:  # pylint: disable=broad-exception-caught
             self.log("[red]Object update failed with exception {}".format(e))
             return False
         return True
@@ -115,7 +116,7 @@ class WC_BaseObjectAPI(WC_BaseAPI, abc.ABC):
                     try:
                         self.update_object_from_api(db_obj)
                         success_count += 1
-                    except Exception as e:
+                    except Exception as e:  # pylint: disable=broad-exception-caught
                         self.log("[red]Object update failed with exception {}".format(e))
                         error_count += 1
                 else:
@@ -130,11 +131,10 @@ class WC_BaseObjectAPI(WC_BaseAPI, abc.ABC):
 
         return success_count, warning_count, error_count
 
-    def _post_process_imported_objects(
+    def _post_process_imported_objects(  # pylint: disable=unused-argument
         self, db_obj__wc_obj_list: list[tuple[object, dict]], request: HttpRequest = None
     ):
         """Post-process imported objects after all objects have been imported"""
-        ...
 
     def import_all_objects_from_api(self, request: HttpRequest = None) -> int:
         """Import new products from WooCommerce

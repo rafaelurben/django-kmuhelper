@@ -12,7 +12,6 @@ from kmuhelper.modules.api.decorators import (
     require_object,
     api_read,
     api_write,
-    api_readwrite,
 )
 
 #####

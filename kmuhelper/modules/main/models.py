@@ -19,7 +19,7 @@ from django.utils.translation import (
     npgettext,
     pgettext_lazy,
 )
-from rich import print
+import rich
 
 from kmuhelper import settings, constants
 from kmuhelper.modules.emails.models import EMail, Attachment
@@ -34,7 +34,7 @@ _ = gettext_lazy
 
 
 def log(content, *args):
-    print("[deep_pink4][KMUHelper Main][/] -", content, *args)
+    rich.print("[deep_pink4][KMUHelper Main][/] -", content, *args)
 
 
 def _to_date(value: date_type | datetime) -> date_type:
@@ -766,7 +766,11 @@ class Order(CustomModel, AddressModelMixin, WooCommerceModelMixin):
 
     @admin.display(description=_("Rechnungstotal"))
     def display_total_breakdown(self):
-        return f"{formatprice(self.calc_total_without_vat())} CHF + {formatprice(self.calc_total_vat())} CHF MwSt = {formatprice(self.calc_total())} CHF"
+        return (
+            f"{formatprice(self.calc_total_without_vat())} CHF + "
+            f"{formatprice(self.calc_total_vat())} CHF MwSt = "
+            f"{formatprice(self.calc_total())} CHF"
+        )
 
     @admin.display(description=_("Total"), ordering="cached_sum")
     def display_cached_sum(self):
@@ -2123,7 +2127,7 @@ class PaymentReceiver(CustomModel):
                 % 11
             )
             return int(u[8]) == p
-        except Exception as e:
+        except (AttributeError, IndexError, ValueError) as e:
             log("Error while validating UID:", e)
             return False
 
@@ -2171,7 +2175,7 @@ class PaymentReceiver(CustomModel):
             errors["swiss_uid"] = ValidationError(_("Die UID ist ungültig!"), code="invalid")
         if self.logourl:
             try:
-                response = requests.get(self.logourl)
+                response = requests.get(self.logourl, timeout=5)
                 response.raise_for_status()
             except requests.RequestException as e:
                 errors["logourl"] = ValidationError(

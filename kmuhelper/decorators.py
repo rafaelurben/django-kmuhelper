@@ -71,7 +71,7 @@ def require_object(
     return decorator
 
 
-def require_all_kmuhelper_perms(permissions_required=[], login_url=None, raise_exception=True):
+def require_all_kmuhelper_perms(permissions_required=None, login_url=None, raise_exception=True):
     """
     Decorator for views that checks whether a user has ALL of the given kmuhelper
     permission enabled, redirecting to the log-in page if necessary.
@@ -80,12 +80,14 @@ def require_all_kmuhelper_perms(permissions_required=[], login_url=None, raise_e
     """
 
     def check_perms(user):
-        if isinstance(permissions_required, str):
+        if permissions_required is None:
+            perms = []
+        elif isinstance(permissions_required, str):
             perms = [permissions_required]
         else:
             perms = permissions_required
 
-        perms = [f"kmuhelper.{perm}" if not "." in perm else perm for perm in perms]
+        perms = [f"kmuhelper.{perm}" if "." not in perm else perm for perm in perms]
 
         # First check if the user has the permission (even anon users)
         if user.has_perms(perms):
@@ -99,7 +101,7 @@ def require_all_kmuhelper_perms(permissions_required=[], login_url=None, raise_e
     return user_passes_test(check_perms, login_url=login_url)
 
 
-def require_any_kmuhelper_perms(permissions=[], login_url=None, raise_exception=True):
+def require_any_kmuhelper_perms(permissions=None, login_url=None, raise_exception=True):
     """
     Decorator for views that checks whether a user has ANY (of the given) kmuhelper
     permission enabled, redirecting to the log-in page if necessary.
@@ -108,7 +110,9 @@ def require_any_kmuhelper_perms(permissions=[], login_url=None, raise_exception=
     """
 
     def check_perms(user):
-        if isinstance(permissions, str):
+        if permissions is None:
+            perms = []
+        elif isinstance(permissions, str):
             perms = [permissions]
         else:
             perms = permissions
@@ -121,7 +125,7 @@ def require_any_kmuhelper_perms(permissions=[], login_url=None, raise_exception=
 
             # Check if the user has any of the given permissions
             for perm in perms:
-                if user.has_perm(f"kmuhelper.{perm}" if not "." in perm else perm):
+                if user.has_perm(f"kmuhelper.{perm}" if "." not in perm else perm):
                     return True
 
         # In case the 403 handler should be called raise the exception

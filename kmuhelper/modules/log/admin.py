@@ -59,8 +59,7 @@ class AdminLogEntryAdmin(CustomModelAdmin):
                 obj.get_admin_url(),
                 obj.object_id,
             )
-        else:
-            return f"#{obj.object_id}"
+        return f"#{obj.object_id}"
 
     @admin.display(description=_("Aktion"))
     def action_display(self, obj):

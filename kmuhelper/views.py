@@ -1,4 +1,3 @@
-import kmuhelper.modules.config as config
 from django.conf import settings
 from django.contrib.auth.decorators import login_required, permission_required
 from django.shortcuts import render, redirect, resolve_url
@@ -6,6 +5,8 @@ from django.template import TemplateDoesNotExist, TemplateSyntaxError
 from django.template.loader import get_template
 from django.urls import NoReverseMatch, reverse_lazy, reverse
 from django.utils.translation import gettext
+
+import kmuhelper.modules.config as config
 from kmuhelper.constants import URL_MANUAL
 from kmuhelper.decorators import require_any_kmuhelper_perms
 from kmuhelper.utils import render_error
@@ -103,14 +104,14 @@ def _templatetest(request, templatename):
             status=404,
             message=_("Vorlage %s wurde nicht gefunden.") % templatename,
         )
-    except TemplateSyntaxError as error:
+    except TemplateSyntaxError as exc:
         return render_error(
             request,
             status=400,
             message=_("Vorlage %(name)s enthält einen Syntaxfehler: %(error)s")
-            % {"name": templatename, "error": error},
+            % {"name": templatename, "error": exc},
         )
-    except NoReverseMatch as error:
+    except NoReverseMatch as exc:
         return render_error(
-            request, status=400, message=_("Es ist ein Fehler aufgetreten: %s") % error
+            request, status=400, message=_("Es ist ein Fehler aufgetreten: %s") % exc
         )

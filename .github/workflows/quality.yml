@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
 
 jobs:
-  format:
-    name: Check python formatting
+  format-lint:
+    name: Check python formatting & linting
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: [ "3.12", "3.14" ]
+        python-version: [ "3.14" ]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Python ${{ matrix.python-version }}
@@ -32,6 +32,9 @@ jobs:
       - name: Check code formatting with black
         run: |
           uv run --locked python -m black --check .
+      - name: Check code linting with pylint
+        run: |
+          uv run --locked python -m pylint .
 
   codeql:
     name: CodeQL Analysis

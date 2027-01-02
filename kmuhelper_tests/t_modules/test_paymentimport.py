@@ -5,7 +5,7 @@ import re
 from datetime import date, datetime, timezone as dt_timezone
 
 from django.conf import settings
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
@@ -22,6 +22,8 @@ from kmuhelper.modules.integrations.paymentimport.parser import (
     parse_camt_file,
 )
 from kmuhelper.modules.main.models import ContactPerson, Order, OrderItem, PaymentReceiver
+
+User = get_user_model()
 
 
 def _build_camt_xml(

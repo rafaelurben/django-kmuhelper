@@ -109,7 +109,7 @@ def get_module_from_context(context, module_name=None):
         else:
             model_name = model_opts.model_name
 
-            if MODULE_ASSOCIATIONS == {}:
+            if not MODULE_ASSOCIATIONS:
                 __load()
 
             module_name = MODULE_ASSOCIATIONS.get(model_name, "main")

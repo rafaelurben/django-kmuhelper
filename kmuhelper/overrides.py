@@ -100,14 +100,18 @@ class CustomModelAdmin(admin.ModelAdmin):
 
         actions = super().get_actions(request, action_location)
         if "wc_update" in actions:
-            from kmuhelper.modules.integrations.woocommerce.utils import is_connected
+            from kmuhelper.modules.integrations.woocommerce.utils import (  # pylint: disable=import-outside-toplevel
+                is_connected,
+            )
 
             if not is_connected():
                 del actions["wc_update"]
         return actions
 
     def changelist_view(self, request, extra_context=None):
-        from kmuhelper.modules.main.utils import StockUtils
+        from kmuhelper.modules.main.utils import (  # pylint: disable=import-outside-toplevel
+            StockUtils,
+        )
 
         with StockUtils.defer_admin_messages(request):
             return super().changelist_view(request, extra_context=extra_context)
@@ -130,6 +134,7 @@ class CustomModelAdmin(admin.ModelAdmin):
         )
 
     def get_additional_readonly_fields(self, request, obj=None) -> list:
+        # pylint: disable=unused-argument
         return []
 
     # Permissions
@@ -168,6 +173,7 @@ class CustomTabularInline(admin.TabularInline):
         )
 
     def get_additional_readonly_fields(self, request, obj=None) -> list:
+        # pylint: disable=unused-argument
         return []
 
     # Permissions
@@ -206,6 +212,7 @@ class CustomStackedInline(admin.StackedInline):
         )
 
     def get_additional_readonly_fields(self, request, obj=None) -> list:
+        # pylint: disable=unused-argument
         return []
 
     # Permissions

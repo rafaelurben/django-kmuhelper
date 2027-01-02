@@ -169,7 +169,7 @@ def emailtemplate_resetvars(request):
 def emailtemplate_use(request, obj):
     """Use a template"""
 
-    savedvars = request.session.pop("kmuhelper_emailtemplate_vars", dict())
+    savedvars = request.session.pop("kmuhelper_emailtemplate_vars", {})
     requestvars = request.GET.dict()
     data = {**savedvars, **requestvars}
 
